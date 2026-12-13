@@ -45,6 +45,8 @@ def process(org, number, apply, state):
         pr=number,
         reviewer=reviewer,
         domain=req.domain,
+        profile=req.profile,
+        template=req.template,
         revision=revision,
         team=req.team,
     )

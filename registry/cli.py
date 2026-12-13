@@ -15,9 +15,12 @@ import yaml
 from .model import ROOT, inventory, propose, require, slug
 from .provision import Local, approve, git, reconcile
 
+PROFILES = ("http", "worker", "job", "cronjob")
+
 
 def submit(org, req, body):
     """Explicitly open a PR as the developer, never as the provisioner."""
+    require(req.source is not None, "This starter is local only. Configure a GitHub template first.")
     repo = f"{slug(org)}/platform-domains"
     branch = f"register/{req.domain}/{req.name}"
 
@@ -63,13 +66,19 @@ def submit(org, req, body):
         "--title",
         title,
         "--body",
-        f"Request a {req.template} workload for {req.domain}.",
+        f"Request {req.name} in {req.domain} with {req.template} ({req.profile}).",
         "--reviewer",
         f"{org}/{req.team}",
     )
 
 
-def demo(output=None):
+def demo(output=None, *, profile=None, example=None):
+    require(profile is None or example is None, "Choose a profile or a local example")
+    if profile is not None:
+        require(profile in PROFILES, "Unknown demo profile")
+    else:
+        example = example or "python"
+        require(example in ("python", "dotnet"), "Unknown demo example")
     directory = Path(output).resolve() if output else Path(tempfile.mkdtemp(prefix="pf-trial-"))
     if output:
         directory.mkdir(parents=True, exist_ok=False)
@@ -80,10 +89,14 @@ def demo(output=None):
     git(base, "init", "-q", "-b", "main")
     git(base, "add", "--all")
     git(base, "commit", "-qm", "Register example Orders domain")
-    git(base, "switch", "-qc", "register/hello-world")
-    req, _ = propose(base, "orders", "hello-world", "dotnet-webapi")
+    name = f"sample-{profile}" if profile else "hello-world"
+    if example == "python":
+        profile = "http"
+    template = "container" if profile else "dotnet-webapi"
+    git(base, "switch", "-qc", f"register/{slug(name)}")
+    req, _ = propose(base, "orders", name, template, profile=profile)
     git(base, "add", "--", req.path)
-    git(base, "commit", "-qm", "Request hello-world in Orders")
+    git(base, "commit", "-qm", f"Request {name} in Orders")
     host = Local(directory)
     head = git(base, "rev-parse", "HEAD")
     # These fixtures exist only here. The GitHub worker accepts no local review data.
@@ -116,16 +129,37 @@ def demo(output=None):
     state = directory / "demo.sqlite"
     revision = git(base, "rev-parse", "HEAD")
     result = reconcile(host, state, req, revision)
+    # This local contribution is outside the starter and the trusted worker.
+    repo = directory / req.name
+    if example == "python":
+        files = ("server.py", "Dockerfile", "check.sh", "PYTHON.md")
+        for filename in files:
+            source = ROOT / "examples/python-http" / filename
+            with (repo / filename).open("xb") as target:
+                target.write(source.read_bytes())
+        git(repo, "add", "--", *files)
+        git(repo, "commit", "-qm", "Add the local Python HTTP example")
     repeat = reconcile(host, state, req, revision)
-    return dict(
+    report = dict(
         mode="local simulation",
         directory=str(directory),
         unapproved="blocked",
         reviewer=reviewer,
         initial=result,
         replay=repeat["status"],
-        repository=str(directory / req.name),
+        repository=str(repo),
+        template=req.template,
+        profile=req.profile,
     )
+    if example:
+        report["example"] = example
+    if example == "python":
+        report["http"] = json.loads(
+            subprocess.check_output(
+                [sys.executable, "-IB", "server.py", "--check"], cwd=repo, text=True, timeout=15
+            )
+        )
+    return report
 
 
 def check_change(root, base):
@@ -150,11 +184,20 @@ def parser():
         "demo", help="exercise an isolated offline registration with simulated review"
     )
     run.add_argument("--output", help="create a new directory for the trial")
+    trial = run.add_mutually_exclusive_group()
+    trial.add_argument(
+        "--example",
+        choices=("python", "dotnet"),
+        help="run the Python HTTP check (default) or generate the .NET starter",
+    )
+    trial.add_argument("--profile", choices=PROFILES, help="try a container without application code")
     workloads = commands.add_parser("workload").add_subparsers(required=True)
     create = workloads.add_parser("create", help="write only a workload registration by default")
     create.add_argument("name")
     create.add_argument("--domain", required=True)
-    create.add_argument("--template", required=True)
+    source = create.add_mutually_exclusive_group(required=True)
+    source.add_argument("--profile", choices=PROFILES, help="bring your own image")
+    source.add_argument("--template", help="use a language starter, e.g. dotnet-webapi")
     mode = create.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="show the request without writing")
     mode.add_argument(
@@ -165,14 +208,19 @@ def parser():
 
 def run(args):
     if args.command == "demo":
-        return demo(args.output)
+        return demo(args.output, profile=args.profile, example=args.example)
     if args.command == "validate":
         _, domains, names = inventory(ROOT)
         if args.base:
             check_change(ROOT, args.base)
         return dict(status="valid", domains=sorted(domains), workloads=sorted(names))
     req, body = propose(
-        ROOT, args.domain, args.name, args.template, write=not (args.dry_run or args.pr)
+        ROOT,
+        args.domain,
+        args.name,
+        "container" if args.profile else args.template,
+        write=not (args.dry_run or args.pr),
+        profile=args.profile,
     )
     result = dict(path=req.path, reviewer=req.team, request=yaml.safe_load(body))
     if args.pr:
@@ -194,7 +242,7 @@ def main():
         OSError,
         yaml.YAMLError,
         sqlite3.Error,
-        subprocess.CalledProcessError,
+        subprocess.SubprocessError,
     ) as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return 1

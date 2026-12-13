@@ -82,15 +82,33 @@ class Request:
     name: str
     template: str
     team: str
-    source: str
+    source: str | None
+    profile: str
 
     @property
     def path(self):
         return f"domains/{self.domain}/workloads/{self.name}.yaml"
 
 
-def document(domain, name, template, catalog):
+def document(domain, name, template, catalog, profile=None):
     require(slug(template) in catalog["templates"], "Unapproved template")
+    starter = catalog["templates"][template]
+    if "profiles" in starter:
+        require(
+            isinstance(profile, str) and profile in starter["profiles"],
+            "Choose an approved container profile",
+        )
+        require(
+            name != domain
+            and name != "default"
+            and len(slug(name)) <= 40
+            and len(slug(domain)) <= 40
+            and len(f"{domain}-{name}") <= 63,
+            "Name or domain is incompatible with fleet placement",
+        )
+    else:
+        require(profile is None or profile == starter["type"], "Template profile mismatch")
+        profile = starter["type"]
     return {
         "apiVersion": API,
         "kind": "Workload",
@@ -98,7 +116,7 @@ def document(domain, name, template, catalog):
         "spec": {
             "domain": slug(domain),
             "template": template,
-            "type": catalog["templates"][template]["type"],
+            "type": profile,
         },
     }
 
@@ -112,11 +130,21 @@ def validate(path, obj, domain_record, catalog):
     fields(obj["spec"], "domain", "template", "type")
     template = obj["spec"]["template"]
     require(
-        obj == document(domain, name, template, catalog),
+        obj == document(domain, name, template, catalog, obj["spec"]["type"]),
         "Registration does not match its filename, domain or approved template",
     )
     require(name not in catalog["retiredWorkloads"], "Workload name is retired")
-    return Request(domain, name, template, team, slug(catalog["templates"][template]["repository"]))
+    source = catalog["templates"][template]["repository"]
+    if source is not None or template != "container":
+        source = slug(source)
+    return Request(
+        domain,
+        name,
+        template,
+        team,
+        source,
+        obj["spec"]["type"],
+    )
 
 
 def inventory(root):
@@ -143,11 +171,11 @@ def inventory(root):
     return catalog, domains, names
 
 
-def propose(root, domain, name, template, write=True):
+def propose(root, domain, name, template, write=True, *, profile=None):
     catalog, domains, names = inventory(root)
     require(slug(domain) in domains, f"Unknown domain {domain}")
     require(name not in names, f"Already registered: {name}")
-    obj = document(domain, name, template, catalog)
+    obj = document(domain, name, template, catalog, profile)
     req = validate(f"domains/{domain}/workloads/{name}.yaml", obj, domains[domain], catalog)
     body = yaml.safe_dump(obj, sort_keys=False)
     if write:
@@ -167,7 +195,11 @@ def scaffold(req, root=ROOT, render=True):
         if path.is_file():
             body = path.read_text(encoding="utf-8")
             if render:
-                body = body.replace("__WORKLOAD__", req.name).replace("__DOMAIN__", req.domain)
+                body = (
+                    body.replace("__WORKLOAD__", req.name)
+                    .replace("__DOMAIN__", req.domain)
+                    .replace("__PROFILE__", req.profile)
+                )
             files[path.relative_to(folder).as_posix()] = body
     require("workload.yaml" in files, "Incomplete template")
     return files
