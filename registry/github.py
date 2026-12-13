@@ -122,6 +122,18 @@ class GitHub:
             catalog == read(ROOT / "catalog.yaml"), "Worker catalog differs from approved catalog"
         )
         req = validate(path, record(change["sha"]), record(before[owner_path]), catalog)
+        # The registration names a template, not a version. Bind it to the files
+        # the reviewer saw, even if main advanced before merge or worker startup.
+        reviewed = self.tree("platform-domains", pr["head"]["sha"])
+        prefix = f"templates/{req.template}/"
+        expected = hashes(scaffold(req, render=False))
+        for snapshot in (reviewed, before, after):
+            files = {
+                name.removeprefix(prefix): sha
+                for name, sha in snapshot.items()
+                if name.startswith(prefix)
+            }
+            require(files == expected, "Template differs from reviewed registration")
         reviews = []
         page = 1
         while True:
