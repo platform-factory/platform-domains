@@ -42,3 +42,7 @@ python3 -m registry.worker --org example-org --delivery \
 | Name occupied, ID changed, registration replaced, ownership changed or files differ unexpectedly | Stop for investigation. Do not adopt, overwrite, delete or transfer the repository automatically. |
 
 For an operator retry, substitute `--pr NUMBER` for `--delivery`. Keep the same organisation and state path. A nonzero exit needs intervention or a bounded retry. Recheck the actual protection, team permissions and CI run in GitHub before treating the pilot as operational. Repository readiness in this ledger has no deployment or cloud authorization effect.
+
+## Single-host execution
+
+An operator can use the [trusted runner](ops/README.md) to issue a scoped, short-lived installation token, lock the local binding ledger and verify one approved request. The dry run is the default. Keep GitHub App keys outside this repository.
