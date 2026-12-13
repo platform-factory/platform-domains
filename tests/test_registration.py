@@ -146,11 +146,13 @@ class RegistrationTests(unittest.TestCase):
             self.run_request()
 
     def test_demo_creates_a_rendered_git_repository(self):
-        result = cli.demo(self.root / "trial")
+        result = cli.demo(self.root / "trial", example="dotnet")
         self.assertEqual((result["unapproved"], result["replay"]), ("blocked", "unchanged"))
         repo = Path(result["repository"])
         self.assertEqual(provision.git(repo, "status", "--porcelain"), "")
         self.assertEqual(repo.name, "hello-world")
+        self.assertEqual(result["template"], "dotnet-webapi")
+        self.assertNotIn("http", result)
         workload = model.read(repo / "workload.yaml")
         self.assertEqual(workload["name"], repo.name)
         self.assertEqual(workload["domain"], "orders")

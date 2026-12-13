@@ -122,6 +122,7 @@ class GitHub:
             catalog == read(ROOT / "catalog.yaml"), "Worker catalog differs from approved catalog"
         )
         req = validate(path, record(change["sha"]), record(before[owner_path]), catalog)
+        require(req.source is not None, "No GitHub template configured for this starter")
         # The registration names a template, not a version. Bind it to the files
         # the reviewer saw, even if main advanced before merge or worker startup.
         reviewed = self.tree("platform-domains", pr["head"]["sha"])
@@ -160,10 +161,12 @@ class GitHub:
         return repo["id"]
 
     def preflight(self, req):
+        require(req.source is not None, "No GitHub template configured for this starter")
         template = self.info(req.source)
         require(
             template
             and template["is_template"]
+            and not template.get("archived", False)
             and template["default_branch"] == "main"
             and template["owner"]["id"] == self.owner_id,
             "Untrusted or missing GitHub template",
@@ -175,6 +178,7 @@ class GitHub:
         self.api(f"/orgs/{self.org}/teams/{req.team}")
 
     def create(self, req):
+        require(req.source is not None, "No GitHub template configured for this starter")
         repo = self.api(
             f"/repos/{self.org}/{req.source}/generate",
             "POST",

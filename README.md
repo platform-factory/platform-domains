@@ -6,7 +6,7 @@ The [local trial](#run-the-local-trial) simulates domain review. The [trusted ru
 
 ## Run the local trial
 
-From this directory, use Python 3.10 or newer and Git. Install the pinned dependency in a virtual environment if needed.
+Try a working HTTP service using Python 3.10 or newer and Git. Run these commands from the registry root. Installing the pinned dependency may require internet access. The demo itself uses only local Git and a temporary loopback port.
 
 ```sh
 python3 -m venv .venv
@@ -16,32 +16,53 @@ python3 -m pip install -r requirements.txt
 ./pf demo
 ```
 
-The demo registers a single `hello-world` workload in the sample Orders domain. Its only endpoints are `/` for the greeting and `/healthz` for health checks. It needs no database or additional services.
+Look for `unapproved: blocked`, `initial.status: provisioned` and `replay: unchanged` in the JSON. The demo simulates an Orders review, creates a fresh local repository and adds a [small Python service](examples/python-http/PYTHON.md) as a separate commit. The registration replay leaves the service intact. The demo checks the greeting and health endpoint (200 each), a missing route (404), then stops the server. The environment overlays remain empty.
 
-The demo creates two disposable local Git repositories in a fresh temporary directory. It checks that missing approval blocks creation, simulates an Orders reviewer and merge, renders the starter and replays the event. Look for `unapproved` set to `blocked`, an initial status of `provisioned`, then `replay` set to `unchanged`. The JSON output includes the generated directory. Use `./pf demo --output /path/to/new-directory` to keep a copy at a chosen location.
+Run `./pf demo --output /path/to/new-directory` to pick a new location. The JSON includes the path of the generated repository. From there, use `python3 server.py` for interactive testing or `bash check.sh` for the optional local Docker check. To test the HTTP service without installing PyYAML or running Git, use `python3 examples/python-http/server.py --check` in this checkout.
+
+| To try | Command |
+|---|---|
+| Local Python service with simulated registration | `./pf demo` or `./pf demo --example python` |
+| Empty container repository in Orders | `./pf demo --profile http` |
+| Original .NET starter with zero replicas | `./pf demo --example dotnet` |
+
+## Bring your own container
+
+Select the workload’s behaviour with `--profile`. Your team keeps its existing language, image build and test process. The local trial creates a new repository for the workload and its release files. The worker refuses to adopt a pre-existing repository. Running the registration CLI requires Python and Git. The image has no Python or .NET requirement.
+
+| Profile | What the team supplies |
+|---|---|
+| `http` | A private HTTP server listening on 8080 with `GET /healthz` for readiness |
+| `worker` | A long-running process with no Service |
+| `job` | A command that exits on completion, with a manual sync for each release |
+| `cronjob` | A command that exits on completion and an explicit schedule at release time |
+
+The [container starter](templates/container/) adds no application source. For a working .NET API use `--template dotnet-webapi` instead of `--profile`. Both paths use the same review and repository checks.
+
+**The generic starter is local only in this catalogue.** The archived placeholder is not a source for new repositories. You can preview and simulate all four profiles. The CLI rejects `--pr` for this starter before contacting GitHub. An operator can [configure a trusted template](WORKER.md#prepare-a-sandbox) in a separate installation.
 
 ## Request a workload
 
 Developers and coding agents use the same command.
 
 ```sh
-./pf workload create hello-world --domain orders --template dotnet-webapi --dry-run
+./pf workload create status-api --domain orders --profile http --dry-run
 ```
 
-Omit `--dry-run` to write just `domains/orders/workloads/hello-world.yaml` locally. The file is the entire proposed change.
+The preview writes nothing. Omit `--dry-run` to write just `domains/orders/workloads/status-api.yaml` locally. The file is the entire proposed change.
 
 ```yaml
 apiVersion: platform.thecloudgeek.io/v1alpha1
 kind: Workload
 metadata:
-  name: hello-world
+  name: status-api
 spec:
   domain: orders
-  template: dotnet-webapi
+  template: container
   type: http
 ```
 
-To publish directly from a clean registry checkout, use `--pr ORGANISATION` in place of `--dry-run`. This explicitly creates a remote branch, adds only the generated declaration and opens a PR through the signed-in GitHub CLI account. It requires an existing organisation registry, branch access and the configured review team. If you already wrote the file locally, submit that change through your normal Git workflow. A failure partway through a remote submission can leave a branch to inspect.
+For a starter with an enabled GitHub template, such as `--template dotnet-webapi`, use `--pr ORGANISATION` in place of `--dry-run`. This explicitly creates a remote branch, adds only the generated declaration and opens a PR through the signed-in GitHub CLI account. It requires an existing organisation registry, branch access and the configured review team. If you already wrote the file locally, submit that change through your normal Git workflow. A failure partway through a remote submission can leave a branch to inspect.
 
 ### How a team gets access
 
@@ -56,7 +77,9 @@ The [Orders record](domains/orders/domain.yaml) uses `ownerGroup: orders-enginee
 
 ## What gets created
 
-The [starter](templates/dotnet-webapi/) contains an HTTP API, a health endpoint, a non-root chiseled runtime image definition, CI smoke checks, agent instructions and Kustomize overlays. All three overlays start at zero replicas with an unpublished image. The controller path is described in the [worker runbook](WORKER.md).
+For a container, the [starter](templates/container/) records the approved name, domain and profile. Its three overlays render no Kubernetes objects. Build, test and scan your image independently. Use the [candidate generator and reviewer](https://github.com/platform-factory/platform-config/tree/main/fleet/containers) to prepare one environment and check it against the reviewed registration and digest. Verify the bound numeric repository ID before requesting a release. The pilot publisher only builds Hello World.
+
+The optional [.NET starter](templates/dotnet-webapi/) contains an HTTP API, a health endpoint, a non-root chiseled runtime image definition, CI smoke checks, agent instructions and Kustomize overlays. All three overlays start at zero replicas with an unpublished image. The controller path is described in the [worker runbook](WORKER.md).
 
 The registration worker stops after repository setup. See [workload delivery](https://github.com/platform-factory/platform-factory/blob/main/docs/design/workload-delivery.md) for what happens after registration. It does not provision Google Cloud identities, registries or databases, register Argo CD applications, configure telemetry or activate a release.
 
@@ -67,7 +90,7 @@ The registration worker stops after repository setup. See [workload delivery](ht
 python3 -m unittest discover -s tests -v
 ```
 
-The [validation workflow](.github/workflows/validate.yml) runs without write permissions. Its PR check also runs `./pf validate --base BASE_COMMIT_SHA` to require a single new registration per workload request. The workflow also runs the [data checks](resources/) and [runner tests](ops/). The [registration tests](tests/) use temporary Git repositories and simulated API responses. Docker, kubectl and curl are needed for the generated workload’s separate container smoke test.
+The [validation workflow](.github/workflows/validate.yml) runs without write permissions. Its PR check also runs `./pf validate --base BASE_COMMIT_SHA` to require a single new registration per workload request. The workflow also runs the [data checks](resources/) and [runner tests](ops/). The [registration tests](tests/) use temporary Git repositories and simulated API responses. The separate .NET smoke test uses Docker, kubectl and curl. The container path has no prescribed application test suite.
 
 ## Review domain data access
 

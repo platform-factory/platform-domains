@@ -18,7 +18,6 @@ REG = "/repos/store/platform-domains"
 PR = REG + "/pulls/7"
 TARGET = "/repos/store/hello-world"
 TEAM = "/orgs/store/teams/orders-engineering"
-TEMPLATE = "/repos/store/template-dotnet-webapi"
 DOMAIN = "domains/orders/domain.yaml"
 PARENT, HEAD, MERGE, CURRENT = (c * 40 for c in "abcd")
 
@@ -43,7 +42,7 @@ class FakeGitHub(GitHub):
     def api(self, path, method="GET", data=None, missing=False):
         if method != "GET":
             self.writes.append((method, path, data))
-        if path == TEMPLATE + "/generate":
+        if method == "POST" and path == self.template + "/generate":
             self.responses[TARGET] = dict(
                 id=42,
                 owner={"id": 11},
@@ -65,15 +64,27 @@ class FakeGitHub(GitHub):
 
 
 class GitHubTests(unittest.TestCase):
+    template = "dotnet-webapi"
+    profile = None
+
     def setUp(self):
         self.host = FakeGitHub()
         self.api = self.host.responses
         catalog = read(ROOT / "catalog.yaml")
+        if self.template == "container":
+            # Simulate an installation with an enabled, reviewed template.
+            catalog["templates"]["container"]["repository"] = "template-container"
+            local = patch("registry.github.read", return_value=catalog)
+            local.start()
+            self.addCleanup(local.stop)
         path = "domains/orders/workloads/hello-world.yaml"
-        obj = document("orders", "hello-world", "dotnet-webapi", catalog)
+        obj = document("orders", "hello-world", self.template, catalog, self.profile)
         self.req = validate(path, obj, read(ROOT / DOMAIN), catalog)
+        self.host.template = f"/repos/store/{self.req.source}"
         body = yaml.safe_dump(obj)
         inputs = {p: (ROOT / p).read_text() for p in [DOMAIN, "catalog.yaml"]}
+        if self.template == "container":
+            inputs["catalog.yaml"] = yaml.safe_dump(catalog)
         before = hashes(inputs)
         before.update(
             {
@@ -122,8 +133,8 @@ class GitHubTests(unittest.TestCase):
         self.host.initial = hashes(scaffold(self.req, render=False))
         self.api.update(
             {
-                TEMPLATE: dict(is_template=True, owner={"id": 11}, default_branch="main"),
-                TEMPLATE + "/git/trees/main?recursive=1": tree(self.host.initial),
+                self.host.template: dict(is_template=True, owner={"id": 11}, default_branch="main"),
+                self.host.template + "/git/trees/main?recursive=1": tree(self.host.initial),
                 TEAM: {"id": 33},
                 TARGET: None,
                 TARGET + "/git/ref/heads/main": {"object": {"sha": "initial"}},
@@ -152,7 +163,7 @@ class GitHubTests(unittest.TestCase):
                 writes[0],
                 (
                     "POST",
-                    TEMPLATE + "/generate",
+                    self.host.template + "/generate",
                     {"owner": "store", "name": "hello-world", "private": True},
                 ),
             )
@@ -203,12 +214,12 @@ class GitHubTests(unittest.TestCase):
         self.assert_refused()
 
     def test_approval_cannot_be_reused_for_a_new_template(self):
-        path = f"templates/{self.req.template}/k8s/base/deployment.yaml"
+        path = f"templates/{self.req.template}/workload.yaml"
         for revision in (HEAD, PARENT, CURRENT):
             route = REG + f"/git/trees/{revision}?recursive=1"
             files = self.api[route]["tree"]
-            deployment = next(item for item in files if item["path"] == path)
-            with self.subTest(revision=revision), patch.dict(deployment, sha="old-template"):
+            entry = next(item for item in files if item["path"] == path)
+            with self.subTest(revision=revision), patch.dict(entry, sha="old-template"):
                 self.assert_refused()
 
     def test_second_page_dismissal_supersedes_approval(self):
@@ -218,7 +229,34 @@ class GitHubTests(unittest.TestCase):
 
     def test_changed_template_stops_before_creation(self):
         self.prepare_template()
-        self.api[TEMPLATE + "/git/trees/main?recursive=1"]["tree"][0]["sha"] = "drift"
+        self.api[self.host.template + "/git/trees/main?recursive=1"]["tree"][0]["sha"] = "drift"
         with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
+            reconcile(self.host, Path(tmp) / "bindings.db", self.req, MERGE)
+        self.assertFalse(self.host.writes)
+
+
+class ContainerGitHubTests(GitHubTests):
+    """Run the same review, template integrity and replay checks for a non-HTTP profile."""
+
+    template = "container"
+    profile = "worker"
+
+    def test_generated_identity_uses_the_reviewed_profile(self):
+        self.prepare_template()
+        req, rev, _ = self.host.approved_request(7)
+        self.assertEqual(req.source, "template-container")
+        with tempfile.TemporaryDirectory() as tmp:
+            reconcile(self.host, Path(tmp) / "bindings.db", req, rev)
+        self.assertEqual(self.host.writes[0][1], "/repos/store/template-container/generate")
+        tree_request = self.host.writes[1][2]["tree"]
+        parsed = yaml.safe_load(
+            next(x["content"] for x in tree_request if x["path"] == "workload.yaml")
+        )
+        self.assertEqual(parsed["runtime"], "worker")
+
+    def test_archived_template_stops_before_creation(self):
+        self.prepare_template()
+        self.api[self.host.template]["archived"] = True
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(ValueError, "Untrusted"):
             reconcile(self.host, Path(tmp) / "bindings.db", self.req, MERGE)
         self.assertFalse(self.host.writes)
