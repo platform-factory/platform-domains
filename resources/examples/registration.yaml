@@ -1,0 +1,23 @@
+# Synthetic operator input for testing only. No registrations or approvals are created.
+domain: orders
+environment: development
+projectPrefix: sample
+reservationOnly: false
+sourceWorkload: journal-api
+workloads:
+  - apiVersion: platform.thecloudgeek.io/v1alpha1
+    kind: Workload
+    metadata: {name: journal-api}
+    spec: {domain: orders, template: dotnet-webapi, type: http}
+  - apiVersion: platform.thecloudgeek.io/v1alpha1
+    kind: Workload
+    metadata: {name: summary-reader}
+    spec: {domain: orders, template: dotnet-webapi, type: http}
+existingResources:
+  - name: journal
+    kind: cloud-sql-database
+    owner: journal-api
+    sharing: shared
+    consumers:
+      journal-api: read-write
+      summary-reader: read

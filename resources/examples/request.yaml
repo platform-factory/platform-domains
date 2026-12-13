@@ -1,0 +1,13 @@
+resources:
+  - name: journal
+    kind: cloud-sql-database
+    owner: journal-api
+    sharing: shared
+    consumers:
+      journal-api: read-write
+  - name: drafts
+    kind: cloud-sql-database
+    owner: journal-api
+    sharing: exclusive
+    consumers:
+      journal-api: read-write
