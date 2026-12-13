@@ -75,6 +75,12 @@ class GitHubTests(unittest.TestCase):
         body = yaml.safe_dump(obj)
         inputs = {p: (ROOT / p).read_text() for p in [DOMAIN, "catalog.yaml"]}
         before = hashes(inputs)
+        before.update(
+            {
+                f"templates/{self.req.template}/{name}": sha
+                for name, sha in hashes(scaffold(self.req, render=False)).items()
+            }
+        )
         self.after = dict(before, **{path: blob_id(body)})
         for name, contents in dict(inputs, **{path: body}).items():
             self.api[REG + "/git/blobs/" + self.after[name]] = {
@@ -107,6 +113,7 @@ class GitHubTests(unittest.TestCase):
                 REG + "/commits/" + MERGE: {"parents": [{"sha": PARENT}], "files": [added.copy()]},
                 REG + f"/compare/{MERGE}...{CURRENT}?per_page=1": {"status": "ahead"},
                 REG + f"/git/trees/{PARENT}?recursive=1": tree(before),
+                REG + f"/git/trees/{HEAD}?recursive=1": tree(self.after),
                 REG + f"/git/trees/{CURRENT}?recursive=1": tree(self.after),
             }
         )
@@ -194,6 +201,15 @@ class GitHubTests(unittest.TestCase):
     def test_merge_blob_must_match_reviewed_blob(self):
         self.api[REG + "/commits/" + MERGE]["files"][0]["sha"] = "replacement"
         self.assert_refused()
+
+    def test_approval_cannot_be_reused_for_a_new_template(self):
+        path = f"templates/{self.req.template}/k8s/base/deployment.yaml"
+        for revision in (HEAD, PARENT, CURRENT):
+            route = REG + f"/git/trees/{revision}?recursive=1"
+            files = self.api[route]["tree"]
+            deployment = next(item for item in files if item["path"] == path)
+            with self.subTest(revision=revision), patch.dict(deployment, sha="old-template"):
+                self.assert_refused()
 
     def test_second_page_dismissal_supersedes_approval(self):
         self.api[PR + "/reviews?per_page=100&page=1"] += [{"state": "COMMENTED"}] * 99

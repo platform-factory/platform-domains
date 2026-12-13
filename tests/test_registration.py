@@ -37,6 +37,21 @@ class RegistrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Already registered"):
             model.propose(self.root, *ARGS)
 
+    def test_generated_workload_satisfies_domain_quota(self):
+        files = model.scaffold(self.req)
+        deployment = model.parse(files["k8s/base/deployment.yaml"])
+        container, = deployment["spec"]["template"]["spec"]["containers"]
+        self.assertEqual(
+            container["resources"],
+            {
+                "requests": {"cpu": "50m", "memory": "96Mi"},
+                "limits": {"cpu": "250m", "memory": "256Mi"},
+            },
+        )
+        for target in ("dev", "staging", "prod"):
+            overlay = model.parse(files[f"k8s/{target}/kustomization.yaml"])
+            self.assertEqual(overlay["replicas"], [{"name": self.req.name, "count": 0}])
+
     def test_forbidden_input(self):
         for values in [
             ("payments", ARGS[1], ARGS[2]),

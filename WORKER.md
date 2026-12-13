@@ -20,6 +20,8 @@ python3 -m registry.worker --org example-org --pr 42
 
 It checks the actual merged PR, the file and its Git blob, the default branch history, uniqueness, the previous and current authority, and an independent human approval of the final PR head before merge. Reviewers must still be active team members at processing time. The API check cannot reconstruct historical team membership. The read-only result is an approval check only.
 
+The selected template must have the same files at the reviewed PR head, the first parent of the merge, current registry main and the trusted worker. Finish pending registrations before updating a template. A mismatch stops processing before any write. Existing repositories keep their current files and receive template fixes through separate workload PRs.
+
 For automated processing, subscribe the App to [pull request events](https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request). A trusted receiver should enqueue closed, merged registration events and preserve the original body and signature. Pass the raw body on standard input, the original `X-Hub-Signature-256` in `PF_SIGNATURE` and the webhook secret in `PF_WEBHOOK_SECRET`. The worker [checks the signature](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries) and reloads the PR from GitHub. Only the configured registry and a verified PR number are used.
 
 The following invocation enables external writes. Use it only in a configured sandbox with a reviewed registration.
