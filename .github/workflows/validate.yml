@@ -25,3 +25,4 @@ jobs:
         run: ./pf validate --base "$BASE_SHA"
       - run: python3 -m unittest discover -s tests
       - run: python3 -B -m unittest discover -s resources/tests
+      - run: python3 -I -B ops/test_registration.py
