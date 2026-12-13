@@ -4,7 +4,7 @@ Use the review command to see access changes and the planner to generate
 Config Connector resources for a development domain. Both commands read local
 files and print JSON. Neither grants access, runs an approval process or contacts
 a cluster. The separate [bucket experiment](PROBE.md) produces manifests for a
-platform operator to exercise on GKE. Hello World has no data dependency.
+platform operator to exercise on GKE. Hello World has no data dependency. The [reported bucket test](https://github.com/platform-factory/platform-domains/pull/5) used disposable clients in isolated namespaces and preserved the object after the reader lost access.
 
 From the repository root use Python 3.10+ with the project's pinned PyYAML.
 
