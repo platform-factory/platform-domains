@@ -2,7 +2,7 @@
 
 Request one repository for one deployable workload. The owning team reviews a small YAML file. A trusted worker verifies the merged request before it creates a private repository and records the numeric repository ID.
 
-This prototype includes an [Orders domain](domains/orders/domain.yaml) scoped to development, a [.NET HTTP template](templates/dotnet-webapi/README.md) and an offline trial. No live organisation or cluster is required for that trial.
+This prototype includes an [Orders domain](domains/orders/domain.yaml) scoped to development and staging, a [.NET HTTP template](templates/dotnet-webapi/README.md) and an offline trial. No live organisation or cluster is required for that trial.
 
 ## Run the local trial
 
