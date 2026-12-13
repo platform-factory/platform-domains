@@ -1,0 +1,229 @@
+"""GitHub.com adapter for a trusted worker with a short-lived App installation token."""
+
+import base64
+import hashlib
+import json
+import os
+from urllib.error import HTTPError
+from urllib.request import build_opener, HTTPRedirectHandler, Request as HttpRequest
+
+from .model import ROOT, PATH, parse, read, require, scaffold, slug, validate
+from .provision import approve
+
+
+class NoRedirects(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def blob_id(body):
+    content = body.encode()
+    return hashlib.sha1(f"blob {len(content)}\0".encode() + content).hexdigest()
+
+
+def hashes(files):
+    return {name: blob_id(body) for name, body in files.items()}
+
+
+class GitHub:
+    def __init__(self, org):
+        self.org = slug(org)
+        self.registry = f"/repos/{self.org}/platform-domains"
+        self.token = os.environ.get("PF_APP_TOKEN")
+        require(self.token, "Set PF_APP_TOKEN to an installation token on a trusted worker")
+        self.owner_id = self.api(f"/orgs/{self.org}")["id"]
+
+    def api(self, path, method="GET", data=None, missing=False):
+        req = HttpRequest(
+            "https://api.github.com" + path,
+            method=method,
+            data=json.dumps(data).encode() if data is not None else None,
+            headers={
+                "Authorization": "Bearer " + self.token,
+                "Accept": "application/vnd.github+json",
+                "Content-Type": "application/json",
+            },
+        )
+        try:
+            with build_opener(NoRedirects()).open(req, timeout=30) as response:
+                raw = response.read()
+                return json.loads(raw) if raw else None
+        except HTTPError as exc:
+            if missing and exc.code == 404:
+                return None
+            raise ValueError(f"{method} {path} returned HTTP {exc.code}") from None
+
+    def info(self, repo):
+        return self.api(f"/repos/{self.org}/{repo}", missing=True)
+
+    def tree(self, repo, ref):
+        result = self.api(f"/repos/{self.org}/{repo}/git/trees/{ref}?recursive=1")
+        require(not result["truncated"], "Truncated repository tree")
+        files = {}
+        for item in result["tree"]:
+            if item["type"] != "tree":
+                require(item["mode"] in ("100644", "100755"), "Unsupported file mode")
+                files[item["path"]] = item["sha"]
+        return files
+
+    def membership(self, team, user):
+        result = self.api(f"/orgs/{self.org}/teams/{team}/memberships/{user}", missing=True)
+        return result is not None and result["state"] == "active"
+
+    def approved_request(self, number):
+        source = self.registry
+        endpoint = f"{source}/pulls/{number}"
+        pr = self.api(endpoint)
+        require(
+            pr["merged"] and pr["base"]["ref"] == "main" and pr["changed_files"] == 1,
+            "Only single-file registrations merged into main are eligible",
+        )
+        require(pr["base"]["repo"]["owner"]["id"] == self.owner_id, "Wrong registry owner")
+        (change,) = self.api(endpoint + "/files")
+        path = change["filename"]
+        match = PATH.fullmatch(path)
+        require(match and change["status"] == "added", "Expected one new workload declaration")
+        domain, name = map(slug, match.groups())
+        revision = pr["merge_commit_sha"]
+        default = self.api(source + "/branches/main")
+        require(default["protected"], "The registry main branch must be protected")
+        current = default["commit"]["sha"]
+        commit = self.api(source + "/commits/" + revision)
+        require(
+            len(commit["parents"]) in (1, 2)
+            and len(commit["files"]) == 1
+            and commit["files"][0]["filename"] == path
+            and commit["files"][0]["status"] == "added"
+            and commit["files"][0]["sha"] == change["sha"],
+            "Merged change differs from reviewed registration",
+        )
+        if current != revision:
+            compare = self.api(f"{source}/compare/{revision}...{current}?per_page=1")
+            require(compare["status"] == "ahead", "Merge is no longer on main")
+        before = self.tree("platform-domains", commit["parents"][0]["sha"])
+        after = self.tree("platform-domains", current)
+        require(after.get(path) == change["sha"] and path not in before, "Stale registration")
+        conflicts = [p for p in after if PATH.fullmatch(p) and p.endswith(f"/{name}.yaml")]
+        require(conflicts == [path], "Duplicate workload across domains")
+        owner_path = f"domains/{domain}/domain.yaml"
+        for field in ("catalog.yaml", owner_path):
+            require(
+                field in before and after.get(field) == before[field],
+                f"Authority changed since registration: {field}",
+            )
+
+        def record(sha):
+            obj = self.api(f"{source}/git/blobs/{sha}")
+            require(obj["encoding"] == "base64" and obj["size"] <= 16384, "Invalid registry blob")
+            return parse(base64.b64decode(obj["content"]))
+
+        catalog = record(before["catalog.yaml"])
+        require(
+            catalog == read(ROOT / "catalog.yaml"), "Worker catalog differs from approved catalog"
+        )
+        req = validate(path, record(change["sha"]), record(before[owner_path]), catalog)
+        reviews = []
+        page = 1
+        while True:
+            batch = self.api(f"{endpoint}/reviews?per_page=100&page={page}")
+            reviews.extend(batch)
+            if len(batch) < 100:
+                break
+            page += 1
+        reviewer = approve(pr, reviews, req, self.membership)
+        return req, revision, reviewer
+
+    def lookup(self, req):
+        repo = self.info(req.name)
+        if repo is None:
+            return None
+        require(
+            repo["owner"]["id"] == self.owner_id
+            and repo["name"] == req.name
+            and repo["private"]
+            and not repo["archived"]
+            and repo["default_branch"] == "main",
+            "Target repository owner, name, privacy, state or default branch differs",
+        )
+        return repo["id"]
+
+    def preflight(self, req):
+        template = self.info(req.source)
+        require(
+            template
+            and template["is_template"]
+            and template["default_branch"] == "main"
+            and template["owner"]["id"] == self.owner_id,
+            "Untrusted or missing GitHub template",
+        )
+        require(
+            self.tree(req.source, "main") == hashes(scaffold(req, render=False)),
+            "Remote template differs from trusted starter files",
+        )
+        self.api(f"/orgs/{self.org}/teams/{req.team}")
+
+    def create(self, req):
+        repo = self.api(
+            f"/repos/{self.org}/{req.source}/generate",
+            "POST",
+            {"owner": self.org, "name": req.name, "private": True},
+        )
+        require(
+            repo["owner"]["id"] == self.owner_id and repo["name"] == req.name and repo["private"],
+            "Creation response does not match request",
+        )
+        return repo["id"]
+
+    def configure(self, req, repo_id):
+        dest = f"/repos/{self.org}/{req.name}"
+        head = self.api(dest + "/git/ref/heads/main")["object"]["sha"]
+        current = self.tree(req.name, head)
+        files = scaffold(req)
+        if current != hashes(files):
+            require(
+                current == hashes(scaffold(req, render=False)),
+                "Generated files changed unexpectedly",
+            )
+            old = self.api(f"{dest}/git/commits/{head}")
+            entries = [
+                {"path": path, "mode": "100644", "type": "blob", "content": body}
+                for path, body in files.items()
+                if current[path] != blob_id(body)
+            ]
+            tree = self.api(
+                dest + "/git/trees", "POST", {"base_tree": old["tree"]["sha"], "tree": entries}
+            )
+            commit = self.api(
+                dest + "/git/commits",
+                "POST",
+                {
+                    "message": f"Initialise {req.domain}/{req.name}",
+                    "tree": tree["sha"],
+                    "parents": [head],
+                },
+            )
+            require(self.lookup(req) == repo_id, "Repository replaced during setup")
+            self.api(dest + "/git/refs/heads/main", "PATCH", {"sha": commit["sha"], "force": False})
+        require(
+            self.tree(req.name, "main") == hashes(files), "Unexpected content after initialisation"
+        )
+        require(self.lookup(req) == repo_id, "Repository replaced before access configuration")
+        self.api(
+            dest + "/branches/main/protection",
+            "PUT",
+            {
+                "required_status_checks": None,
+                "enforce_admins": True,
+                "restrictions": None,
+                "required_pull_request_reviews": {
+                    "dismiss_stale_reviews": True,
+                    "required_approving_review_count": 1,
+                },
+            },
+        )
+        require(self.lookup(req) == repo_id, "Repository replaced before team grant")
+        self.api(
+            f"/orgs/{self.org}/teams/{req.team}/repos/{self.org}/{req.name}",
+            "PUT",
+            {"permission": "push"},
+        )

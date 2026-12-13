@@ -1,0 +1,148 @@
+"""Approval policy and durable binding. Providers own every external write."""
+
+from pathlib import Path
+import sqlite3
+import subprocess
+
+from .model import require, scaffold
+
+
+def approve(pr, reviews, request, member):
+    require(pr["merged"] and pr["base"]["ref"] == "main", "Expected a merged request into main")
+    latest = {}
+    for review in reviews:  # GitHub returns reviews in chronological order.
+        if review["state"] in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
+            latest[review["user"]["id"]] = review
+    for user_id, review in latest.items():
+        user = review["user"]
+        if (
+            user_id != pr["user"]["id"]
+            and user["type"] == "User"
+            and review["state"] == "APPROVED"
+            and review["commit_id"] == pr["head"]["sha"]
+            and review["submitted_at"] <= pr["merged_at"]
+            and member(request.team, user["login"])
+        ):
+            return user["login"]
+    raise ValueError(f"Missing independent approval by {request.team} on the final revision")
+
+
+def reconcile(provider, state, req, revision):
+    """Reserve before creating. Fail closed on an unknown creation outcome."""
+    db = sqlite3.connect(state, timeout=10, isolation_level=None)
+    try:
+        db.execute("""CREATE TABLE IF NOT EXISTS bindings (
+            target TEXT PRIMARY KEY, request_path TEXT NOT NULL, revision TEXT NOT NULL,
+            owner_id INTEGER NOT NULL, repo_id INTEGER, ready INTEGER DEFAULT 0)""")
+        target = f"{provider.owner_id}/{req.name}"
+        key = (req.path, revision, provider.owner_id)
+        db.execute("BEGIN IMMEDIATE")
+        entry = db.execute(
+            """SELECT request_path,revision,owner_id,repo_id,ready
+                            FROM bindings WHERE target=?""",
+            (target,),
+        ).fetchone()
+        if entry is None:
+            require(
+                provider.lookup(req) is None,
+                "Name occupied. Refusing to adopt an existing repository.",
+            )
+            provider.preflight(req)
+            db.execute("INSERT INTO bindings VALUES(?,?,?,?,NULL,0)", (target, *key))
+            db.commit()
+            repo_id = provider.create(req)
+            require(type(repo_id) is int and repo_id > 0, "Invalid repository ID")
+            db.execute("UPDATE bindings SET repo_id=? WHERE target=?", (repo_id, target))
+        else:
+            require(entry[:3] == key, "Registration conflicts with its recorded owner or revision")
+            repo_id = entry[3]
+            require(
+                repo_id is not None,
+                "Unconfirmed creation. Inspect the audit record before retrying.",
+            )
+            db.commit()
+        db.execute("BEGIN IMMEDIATE")
+        require(
+            provider.lookup(req) == repo_id,
+            "Bound repository missing or replaced. Refusing to write.",
+        )
+        ready = db.execute("SELECT ready FROM bindings WHERE target=?", (target,)).fetchone()[0]
+        if not ready:
+            provider.configure(req, repo_id)
+            require(provider.lookup(req) == repo_id, "Repository identity changed during setup")
+            db.execute("UPDATE bindings SET ready=1 WHERE target=?", (target,))
+        db.commit()
+        return dict(
+            status="unchanged" if ready else "provisioned",
+            binding=req.path,
+            owner_id=provider.owner_id,
+            repository_id=repo_id,
+            revision=revision,
+        )
+    finally:
+        db.close()
+
+
+class Local:
+    """Disposable offline host. No code path from this provider to GitHub."""
+
+    owner_id = 1
+
+    def __init__(self, directory):
+        self.directory = Path(directory)
+
+    def lookup(self, req):
+        path = self.directory / req.name
+        if not path.exists() and not path.is_symlink():
+            return None
+        identity = path / ".git" / "demo-id"
+        require(
+            not path.is_symlink() and identity.is_file(),
+            "Name occupied by an unknown local directory",
+        )
+        return int(identity.read_text())
+
+    def preflight(self, req):
+        scaffold(req)
+
+    def create(self, req):
+        import secrets
+
+        path = self.directory / req.name
+        path.mkdir()
+        git(path, "init", "-q", "-b", "main")
+        repo_id = secrets.randbelow(2**52) + 1
+        (path / ".git" / "demo-id").write_text(str(repo_id))
+        return repo_id
+
+    def configure(self, req, repo_id):
+        root = self.directory / req.name
+        for name, body in scaffold(req).items():
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if path.exists():
+                require(path.read_text() == body, "Starter changed during setup")
+            else:
+                path.write_text(body)
+        git(root, "add", "--all")
+        git(root, "commit", "-qm", "Initialise approved workload")
+
+
+def git(path, *args):
+    return subprocess.check_output(
+        [
+            "git",
+            "-C",
+            str(path),
+            "-c",
+            "user.name=Local Trial",
+            "-c",
+            "user.email=trial@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            *args,
+        ],
+        text=True,
+    ).strip()

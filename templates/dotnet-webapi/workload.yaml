@@ -1,0 +1,4 @@
+name: __WORKLOAD__
+domain: __DOMAIN__
+runtime: http
+dependencies: []

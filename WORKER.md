@@ -1,0 +1,42 @@
+# Registration worker pilot
+
+This is an adapter for a trusted runner that processes one event per invocation. The local demonstration uses a separate provider. No GitHub App, public receiver, credentials or running service have been installed by this prototype.
+
+## Prepare a sandbox
+
+1. Put the registry in an organisation repository named `platform-domains`. Replace the example group, team and CODEOWNERS entries together. Protect `main`, require registry validation, enforce the correct owner reviews and prohibit bypasses. Test with separate developer and owner accounts. The worker checks branch protection and review evidence after merge. It cannot enforce organisation settings before merge.
+2. Publish only the exact contents of `templates/dotnet-webapi/` at the root of the organisation’s approved `template-dotnet-webapi` template on `main`. Restrict its maintainers. The worker compares every file and rejects a changed template. The existing placeholder `template-service` is unrelated.
+3. Run a pinned, Platform-reviewed copy of this worker independently of all registration PRs. Keep its code, token source, templates, catalogue and storage out of PR control. Use a sandbox without broad default repository access. Confirm private repository creation and branch protection are available on its GitHub plan.
+4. Supply a short-lived GitHub App installation token through `PF_APP_TOKEN`. The deployment must handle issuance, refresh and access to new repositories. Review the required permissions for [reading reviews](https://docs.github.com/en/rest/pulls/reviews), [checking team membership](https://docs.github.com/en/rest/teams/members), [generating a private repository](https://docs.github.com/en/rest/repos/repos#create-a-repository-using-a-template), [writing Git content](https://docs.github.com/en/rest/git/trees), [protecting main](https://docs.github.com/en/rest/branches/branch-protection) and [granting team access](https://docs.github.com/en/rest/teams/teams). Keep administration authority out of the developer CLI and PR checks.
+5. Provide a worker-owned persistent directory for the SQLite binding ledger. Use one authoritative ledger across retries. Back it up independently of the runner. Never recreate it as a way to retry a failed request.
+
+## Verify before enabling writes
+
+With the installation token in the worker environment, this checks a merged registration using read-only API calls.
+
+```sh
+python3 -m registry.worker --org example-org --pr 42
+```
+
+It checks the actual merged PR, the file and its Git blob, the default branch history, uniqueness, the previous and current authority, and an independent human approval of the final PR head before merge. Reviewers must still be active team members at processing time. The API check cannot reconstruct historical team membership. The read-only result is an approval check only.
+
+For automated processing, subscribe the App to [pull request events](https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request). A trusted receiver should enqueue closed, merged registration events and preserve the original body and signature. Pass the raw body on standard input, the original `X-Hub-Signature-256` in `PF_SIGNATURE` and the webhook secret in `PF_WEBHOOK_SECRET`. The worker [checks the signature](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries) and reloads the PR from GitHub. Only the configured registry and a verified PR number are used.
+
+The following invocation enables external writes. Use it only in a configured sandbox with a reviewed registration.
+
+```sh
+python3 -m registry.worker --org example-org --delivery \
+  --state /var/lib/platform-domains/bindings.sqlite --apply
+```
+
+## What happens on retry
+
+| Observed state | Behaviour |
+|---|---|
+| New approval and name available | Reserve the name in the ledger. Generate a private repository, persist its numeric ID, render workload metadata, require a reviewed PR on main, then grant the domain team push access. |
+| Creation requested but ID unknown | Stop. Inspect the App audit history and reconcile the reservation manually. Never infer ownership from a name. |
+| ID recorded and setup incomplete | Retry the same approved PR with the same ledger. Resume only if the recorded ID, owner, name and template or rendered content still match. |
+| Provisioned | Verify the binding and return unchanged. Preserve developer edits. |
+| Name occupied, ID changed, registration replaced, ownership changed or files differ unexpectedly | Stop for investigation. Do not adopt, overwrite, delete or transfer the repository automatically. |
+
+For an operator retry, substitute `--pr NUMBER` for `--delivery`. Keep the same organisation and state path. A nonzero exit needs intervention or a bounded retry. Recheck the actual protection, team permissions and CI run in GitHub before treating the pilot as operational. Repository readiness in this ledger has no deployment or cloud authorization effect.
