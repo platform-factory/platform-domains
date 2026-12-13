@@ -1,0 +1,26 @@
+resources:
+  - name: receipts
+    kind: storage-bucket
+    owner: journal-api
+    sharing: shared
+    consumers:
+      journal-api: read-write
+      summary-reader: read
+  - name: updates
+    kind: pubsub-topic
+    owner: journal-api
+    sharing: shared
+    consumers:
+      journal-api: publish
+      summary-reader: subscribe
+  - name: summaries
+    kind: bigtable-table
+    owner: journal-api
+    sharing: exclusive
+    consumers:
+      journal-api: read-write
+  - name: drafts
+    kind: cloud-sql-database
+    owner: journal-api
+    sharing: exclusive
+    consumers: {}
