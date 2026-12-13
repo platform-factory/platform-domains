@@ -64,3 +64,7 @@ python3 -m unittest discover -s tests -v
 ```
 
 The [validation workflow](.github/workflows/validate.yml) runs without write permissions. Its PR check also runs `./pf validate --base BASE_COMMIT_SHA` to require a single new registration per workload request. The [tests](tests/) use temporary Git repositories and simulated API responses. Docker, kubectl and curl are needed for the generated workload’s separate container smoke test.
+
+## Review domain data access
+
+Use the [offline data request checks](resources/) to compare an exclusive database request or a shared resource grant with a trusted registration snapshot. The review reports proposed changes and retained data. It has no provisioning credentials. A reserved project cannot receive data grants.
