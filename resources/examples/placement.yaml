@@ -1,0 +1,8 @@
+# Synthetic operator placement. Replace with independently checked management inputs.
+platformProjectId: sample-dev-platform
+platformProjectNumber: "123456789012"
+domainProjectId: sample-dev-orders
+directWorkloads: [journal-api, summary-reader]
+instances:
+  cloud-sql-database: sample-dev-orders-sql
+  bigtable-table: sample-dev-orders-bigtable

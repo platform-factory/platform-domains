@@ -15,6 +15,7 @@ PERMISSIONS = {
     "cloud-sql-database": ("read", "read-write"),
     "storage-bucket": ("read", "write", "read-write"),
     "bigtable-table": ("read", "read-write"),
+    "pubsub-topic": ("publish", "subscribe", "publish-subscribe"),
 }
 ENVIRONMENT_CODES = {"development": "dev"}
 
