@@ -1,8 +1,8 @@
 # platform-domains
 
-Request one repository for one deployable workload. The owning team reviews a small YAML file. A trusted worker verifies the merged request before it creates a private repository and records the numeric repository ID.
+Start with a domain such as [Orders](domains/orders/domain.yaml). The domain names its owner and the environments where its workloads may run. [Management](https://github.com/platform-factory/platform-management) reads a pinned copy to provision the environment. This registry also handles requests for a repository per workload.
 
-This prototype includes an [Orders domain](domains/orders/domain.yaml) scoped to development and staging, a [.NET HTTP template](templates/dotnet-webapi/README.md) and an offline trial. No live organisation or cluster is required for that trial.
+The [local trial](#run-the-local-trial) simulates domain review. The [trusted runner](ops/) checks a merged registration before it can create a private repository and record its numeric ID. The public [Hello World](https://github.com/platform-factory/hello-world) deployment is a separate platform-owned test. It needs no managed data.
 
 ## Run the local trial
 
@@ -43,6 +43,10 @@ spec:
 
 To publish directly from a clean registry checkout, use `--pr ORGANISATION` in place of `--dry-run`. This explicitly creates a remote branch, adds only the generated declaration and opens a PR through the signed-in GitHub CLI account. It requires an existing organisation registry, branch access and the configured review team. If you already wrote the file locally, submit that change through your normal Git workflow. A failure partway through a remote submission can leave a branch to inspect.
 
+### How a team gets access
+
+The [Orders record](domains/orders/domain.yaml) uses `ownerGroup: orders-engineering`. The catalogue maps that key to a GitHub team for registration review. The [management settings](https://github.com/platform-factory/platform-management/blob/main/docs/domain-groups.md) can map the same key to an existing Google Group for project and namespace access. An operator verifies the two mappings separately. The local trial grants no real access.
+
 ### Who approves
 
 - Platform maintains [catalog.yaml](catalog.yaml), domain registration, the mapping from owning groups to GitHub teams, template sources, and retired names. [CODEOWNERS](.github/CODEOWNERS) illustrates the review paths for Orders.
@@ -54,7 +58,7 @@ To publish directly from a clean registry checkout, use `--pr ORGANISATION` in p
 
 The [starter](templates/dotnet-webapi/) contains an HTTP API, a health endpoint, a non-root chiseled runtime image definition, CI smoke checks, agent instructions and Kustomize overlays. All three overlays start at zero replicas with an unpublished image. The controller path is described in the [worker runbook](WORKER.md).
 
-The prototype ends after repository setup. It does not provision Google Cloud identities, registries or databases, register Argo CD applications, configure telemetry or activate a release.
+The registration worker stops after repository setup. See [workload delivery](https://github.com/platform-factory/platform-factory/blob/main/docs/design/workload-delivery.md) for what happens after registration. It does not provision Google Cloud identities, registries or databases, register Argo CD applications, configure telemetry or activate a release.
 
 ## Check changes
 
@@ -63,8 +67,8 @@ The prototype ends after repository setup. It does not provision Google Cloud id
 python3 -m unittest discover -s tests -v
 ```
 
-The [validation workflow](.github/workflows/validate.yml) runs without write permissions. Its PR check also runs `./pf validate --base BASE_COMMIT_SHA` to require a single new registration per workload request. The [tests](tests/) use temporary Git repositories and simulated API responses. Docker, kubectl and curl are needed for the generated workload’s separate container smoke test.
+The [validation workflow](.github/workflows/validate.yml) runs without write permissions. Its PR check also runs `./pf validate --base BASE_COMMIT_SHA` to require a single new registration per workload request. The workflow also runs the [data checks](resources/) and [runner tests](ops/). The [registration tests](tests/) use temporary Git repositories and simulated API responses. Docker, kubectl and curl are needed for the generated workload’s separate container smoke test.
 
 ## Review domain data access
 
-Use the [offline data request checks](resources/) to compare an exclusive database request or a shared resource grant with a trusted registration snapshot. The review reports proposed changes and retained data. It has no provisioning credentials. A reserved project cannot receive data grants.
+Use the [offline data request checks](resources/) to compare an exclusive database request or a shared resource grant with a trusted registration snapshot. The review reports proposed changes and retained data. It has no provisioning credentials. A reserved project cannot receive data grants. The separate [bucket experiment](resources/PROBE.md) exercises shared access and revocation using disposable identities.

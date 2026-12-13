@@ -1,6 +1,6 @@
 # Registration worker pilot
 
-This is an adapter for a trusted runner that processes one event per invocation. The local demonstration uses a separate provider. No GitHub App, public receiver, credentials or running service have been installed by this prototype.
+This is an adapter for a trusted runner that processes one event per invocation. The local demonstration uses a separate provider. The [operator runner](ops/) handles authentication and ledger locking for a single host. An administrator must configure the GitHub App and its installation independently. The local trial simulates the review.
 
 ## Prepare a sandbox
 
