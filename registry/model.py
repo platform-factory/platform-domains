@@ -7,6 +7,7 @@ import re
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
+EXAMPLE = ROOT / "examples/registry"
 API = "platform.thecloudgeek.io/v1alpha1"
 SLUG = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 PATH = re.compile(r"domains/([^/]+)/workloads/([^/]+)\.yaml")
@@ -212,3 +213,29 @@ def scaffold(req, root=ROOT, render=True, *, organization="platform-factory"):
 
         validate_build(parse(files["workload.yaml"]), req)
     return files
+
+
+def check_starters(catalog):
+    """Render every profile in the active catalogue, even before the first request."""
+    entries = catalog["templates"]
+    require(isinstance(entries, dict) and entries, "Missing approved templates")
+    for template, record in entries.items():
+        slug(template)
+        source = record["repository"]
+        if source is not None or template != "container":
+            slug(source)
+        if template == "container":
+            fields(record, "repository", "profiles")
+            profiles = record["profiles"]
+            require(
+                isinstance(profiles, list)
+                and profiles
+                and all(slug(profile) for profile in profiles)
+                and len(set(profiles)) == len(profiles),
+                "Choose distinct container profiles",
+            )
+        else:
+            fields(record, "repository", "type")
+            profiles = [slug(record["type"])]
+        for profile in profiles:
+            scaffold(Request("example", "starter-check", template, "team", source, profile))

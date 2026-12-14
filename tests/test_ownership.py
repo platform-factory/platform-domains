@@ -5,7 +5,7 @@ from pathlib import Path
 
 import yaml
 
-from registry.model import ROOT, propose, scaffold
+from registry.model import EXAMPLE, propose, scaffold
 from registry.ownership import resolve
 from registry.trial import ORG, git, observed, register
 
@@ -86,7 +86,7 @@ class GeneratedRepository(unittest.TestCase):
     def test_review_paths_and_unprivileged_required_job(self):
         for template, profile in [("container", "worker"), ("dotnet-webapi", "http")]:
             request, _ = propose(
-                ROOT, "orders", "fixture", template, write=False, profile=profile
+                EXAMPLE, "orders", "fixture", template, write=False, profile=profile
             )
             files = scaffold(request, organization="example")
             self.assertEqual(

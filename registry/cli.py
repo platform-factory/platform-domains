@@ -12,7 +12,7 @@ import tempfile
 
 import yaml
 
-from .model import ROOT, inventory, propose, require, slug
+from .model import EXAMPLE, ROOT, check_starters, inventory, propose, require, slug
 from .provision import Local, approve, git, reconcile
 
 PROFILES = ("http", "worker", "job", "cronjob")
@@ -85,7 +85,7 @@ def demo(output=None, *, profile=None, example=None):
     base = directory / "platform-domains"
     (base / "domains/orders").mkdir(parents=True)
     for path in ("catalog.yaml", "domains/orders/domain.yaml"):
-        shutil.copyfile(ROOT / path, base / path)
+        shutil.copyfile(EXAMPLE / path, base / path)
     git(base, "init", "-q", "-b", "main")
     git(base, "add", "--all")
     git(base, "commit", "-qm", "Register example Orders domain")
@@ -217,7 +217,8 @@ def run(args):
 
         return validate_build(read(args.file))
     if args.command == "validate":
-        _, domains, names = inventory(ROOT)
+        catalog, domains, names = inventory(ROOT)
+        check_starters(catalog)
         if args.base:
             check_change(ROOT, args.base)
         return dict(status="valid", domains=sorted(domains), workloads=sorted(names))

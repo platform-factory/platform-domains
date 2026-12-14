@@ -1,6 +1,8 @@
 # platform-domains
 
-Start with a domain such as [Orders](domains/orders/domain.yaml). The domain names its owner and the environments where its workloads may run. [Management](https://github.com/platform-factory/platform-management) reads a pinned copy to provision the environment. This registry also handles requests for a repository per workload.
+Start with a domain such as [Orders](examples/registry/domains/orders/domain.yaml). The domain names its owner and the environments where its workloads may run. [Management](https://github.com/platform-factory/platform-management) reads a pinned copy to provision the environment. This registry also handles requests for a repository per workload.
+
+Use the top-level `catalog.yaml` and `domains/` for your installation. Replace the sample domain and team map together with the corresponding CODEOWNERS rules. The `registry` check runs `./pf validate` against the active domain and workload records and renders each configured starter profile. The demo and its tests read a separate [example registry](examples/registry/) so they still work after Orders is removed. Keep the trusted worker on the independently reviewed installation revision.
 
 The [local trial](#run-the-local-trial) simulates domain review. The [trusted runner](ops/) checks a merged registration before it can create a private repository and record its numeric ID. The public [Hello World](https://github.com/platform-factory/hello-world) deployment is a separate platform-owned test. It needs no managed data.
 

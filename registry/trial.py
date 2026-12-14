@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-from .model import ROOT, propose, read, require
+from .model import EXAMPLE, propose, read, require
 from .ownership import resolve
 from .provision import Local, approve, git, reconcile
 
@@ -49,7 +49,7 @@ def register(directory):
             db.execute("INSERT INTO worker_identity VALUES (?,?)", (ORG, host.owner_id))
     finally:
         db.close()
-    catalog = read(ROOT / "catalog.yaml")
+    catalog = read(EXAMPLE / "catalog.yaml")
     catalog["groups"] = {}
     for domain, _, _ in ROWS:
         folder = base / "domains" / domain

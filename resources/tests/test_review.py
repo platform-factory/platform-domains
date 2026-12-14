@@ -3,8 +3,9 @@
 from copy import deepcopy
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
-from registry.model import parse, read
+from registry.model import EXAMPLE, parse, read
 from resources.review import review
 
 
@@ -13,6 +14,9 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
 class ResourceTests(unittest.TestCase):
     def setUp(self):
+        registry = patch("resources.review.ROOT", EXAMPLE)
+        registry.start()
+        self.addCleanup(registry.stop)
         self.snapshot = read(EXAMPLES / "registration.yaml")
         self.request = read(EXAMPLES / "request.yaml")
         self.shared, self.private = self.request["resources"]

@@ -10,7 +10,7 @@ class BuildDeclaration(unittest.TestCase):
             *(("container", p) for p in ("http", "worker", "job", "cronjob")),
         ]:
             req, _ = model.propose(
-                model.ROOT, "orders", "api", template, write=False, profile=profile
+                model.EXAMPLE, "orders", "api", template, write=False, profile=profile
             )
             workload = model.parse(model.scaffold(req)["workload.yaml"])
             self.assertEqual(build.validate(workload, req)["profile"], req.profile)

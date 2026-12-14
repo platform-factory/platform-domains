@@ -1,0 +1,14 @@
+# Development example. Authoritative mappings are maintained by Platform.
+environments: [development, staging, production]
+groups:
+  orders-engineering: orders-engineering
+templates:
+  container:
+    # Offline until the operator configures a reviewed GitHub template.
+    repository: null
+    profiles: [http, worker, job, cronjob]
+  dotnet-webapi:
+    type: http
+    repository: template-dotnet-webapi
+retiredDomains: []
+retiredWorkloads: []

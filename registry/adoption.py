@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from .model import ROOT, propose, read, require, slug, team_for
+from .model import EXAMPLE, ROOT, propose, read, require, slug, team_for
 from .ownership import resolve
 from .provision import Local, approve, git, reconcile
 
@@ -84,7 +84,7 @@ def register(directory, *, organization, owner_id, entries):
     slug(organization)
     require(type(owner_id) is int and 0 < owner_id < 2**63, "Invalid owner ID")
     require(isinstance(entries, list) and entries, "Missing trial registrations")
-    catalog = read(ROOT / "catalog.yaml")
+    catalog = read(EXAMPLE / "catalog.yaml")
     groups = catalog["groups"] = {}
     domains, numbers = {}, {}
     for row in entries:

@@ -20,7 +20,7 @@ class RegistrationTests(unittest.TestCase):
         self.root = Path(temp.name)
         (self.root / "domains/orders").mkdir(parents=True)
         for path in ["catalog.yaml", "domains/orders/domain.yaml"]:
-            shutil.copyfile(model.ROOT / path, self.root / path)
+            shutil.copyfile(model.EXAMPLE / path, self.root / path)
         self.req, self.body = model.propose(self.root, *ARGS, write=False)
         self.state = self.root / "ledger.sqlite"
         self.host = provision.Local(self.root)
@@ -76,7 +76,7 @@ class RegistrationTests(unittest.TestCase):
 
     def test_retired_names_are_rejected(self):
         for entry, value in [("retiredDomains", "orders"), ("retiredWorkloads", "hello-world")]:
-            original = (model.ROOT / "catalog.yaml").read_text()
+            original = (model.EXAMPLE / "catalog.yaml").read_text()
             (self.root / "catalog.yaml").write_text(
                 original.replace(f"{entry}: []", f"{entry}: [{value}]")
             )

@@ -10,7 +10,7 @@ from unittest.mock import patch
 import yaml
 
 from registry.github import GitHub, blob_id, hashes
-from registry.model import ROOT, document, read, scaffold, validate
+from registry.model import EXAMPLE, ROOT, document, read, scaffold, validate
 from registry.protection import verify_rules
 from registry.provision import reconcile
 
@@ -94,20 +94,20 @@ class GitHubTests(unittest.TestCase):
     def setUp(self):
         self.host = FakeGitHub()
         self.api = self.host.responses
-        catalog = read(ROOT / "catalog.yaml")
+        catalog = read(EXAMPLE / "catalog.yaml")
         if self.template == "container":
             # Simulate an installation with an enabled, reviewed template.
             catalog["templates"]["container"]["repository"] = "template-container"
-            local = patch("registry.github.read", return_value=catalog)
-            local.start()
-            self.addCleanup(local.stop)
+        local = patch("registry.github.read", return_value=catalog)
+        local.start()
+        self.addCleanup(local.stop)
         path = "domains/orders/workloads/hello-world.yaml"
         obj = document("orders", "hello-world", self.template, catalog, self.profile)
-        self.req = validate(path, obj, read(ROOT / DOMAIN), catalog)
+        self.req = validate(path, obj, read(EXAMPLE / DOMAIN), catalog)
         self.host.template = f"/repos/store/{self.req.source}"
         body = yaml.safe_dump(obj)
         inputs = {
-            p: (ROOT / p).read_text()
+            p: ((ROOT if p.startswith(".github/") else EXAMPLE) / p).read_text()
             for p in [DOMAIN, "catalog.yaml", ".github/CODEOWNERS", ".github/workflows/validate.yml"]
         }
         if self.template == "container":

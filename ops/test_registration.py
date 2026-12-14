@@ -49,6 +49,7 @@ class Host(unittest.TestCase):
         self.sign.return_value.stdout = b"mock"
         self.fixture = fixtures.GitHubTests()
         self.fixture.setUp()
+        self.addCleanup(self.fixture.doCleanups)
         self.fixture.prepare_template()
 
         def request(client, path, method="GET", data=None, missing=False):

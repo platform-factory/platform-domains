@@ -2,8 +2,9 @@
 
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
-from registry.model import read
+from registry.model import EXAMPLE, read
 from resources.plan import plan
 
 
@@ -12,6 +13,9 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
 class PlanTests(unittest.TestCase):
     def setUp(self):
+        registry = patch("resources.review.ROOT", EXAMPLE)
+        registry.start()
+        self.addCleanup(registry.stop)
         self.registration = read(EXAMPLES / "data-registration.yaml")
         self.request = read(EXAMPLES / "data.yaml")
         self.placement = read(EXAMPLES / "placement.yaml")
