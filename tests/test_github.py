@@ -22,6 +22,24 @@ DOMAIN = "domains/orders/domain.yaml"
 PARENT, HEAD, MERGE, CURRENT = (c * 40 for c in "abcd")
 
 
+def passed(name, head):
+    return {"total_count": 1, "check_runs": [dict(name=name, head_sha=head,
+            app={"id": 15368}, status="completed", conclusion="success")]}
+
+
+def rules():
+    return {
+        "enforce_admins": {"enabled": True},
+        "required_status_checks": {"strict": True,
+                                   "checks": [{"context": "verify", "app_id": 15368}]},
+        "required_pull_request_reviews": {"dismiss_stale_reviews": True,
+            "require_code_owner_reviews": True, "require_last_push_approval": True,
+            "required_approving_review_count": 1},
+        "allow_deletions": {"enabled": False},
+        "allow_force_pushes": {"enabled": False},
+    }
+
+
 def tree(blobs):
     return {
         "truncated": False,
@@ -42,6 +60,11 @@ class FakeGitHub(GitHub):
     def api(self, path, method="GET", data=None, missing=False):
         if method != "GET":
             self.writes.append((method, path, data))
+        if path == TARGET + "/branches/main/protection":
+            if method == "PUT":
+                self.protected = True
+            if not getattr(self, "protected", False):
+                return None
         if method == "POST" and path == self.template + "/generate":
             self.responses[TARGET] = dict(
                 id=42,
@@ -59,6 +82,7 @@ class FakeGitHub(GitHub):
             self.responses[TARGET + "/git/trees/main?recursive=1"] = tree(
                 self.initial | self.changes
             )
+            self.responses[TARGET + "/git/ref/heads/main"]["object"]["sha"] = data["sha"]
             return {}
         return self.responses[path]
 
@@ -117,6 +141,8 @@ class GitHubTests(unittest.TestCase):
                     head={"sha": HEAD},
                     base={"ref": "main", "repo": {"owner": {"id": 11}}},
                 ),
+                REG + f"/commits/{HEAD}/check-runs?check_name=registry&filter=latest":
+                    passed("registry", HEAD),
                 PR + "/files": [added],
                 PR + "/reviews?per_page=100&page=1": [self.review],
                 TEAM + "/memberships/reviewer": {"state": "active"},
@@ -141,10 +167,62 @@ class GitHubTests(unittest.TestCase):
                 TARGET + "/git/trees/initial?recursive=1": tree(self.host.initial),
                 TARGET + "/git/commits/initial": {"tree": {"sha": "original"}},
                 TARGET + "/git/commits": {"sha": "prepared"},
-                TARGET + "/branches/main/protection": {},
+                TARGET + "/branches/main/protection": rules(),
+                TARGET + "/commits/prepared/check-runs?check_name=verify&filter=latest":
+                    passed("verify", "prepared"),
                 TEAM + "/repos/store/hello-world": None,
             }
         )
+
+    def test_missing_forged_failed_or_stale_registry_check(self):
+        route = REG + f"/commits/{HEAD}/check-runs?check_name=registry&filter=latest"
+        for change in ({"app": {"id": 1}}, {"head_sha": PARENT}, {"conclusion": "failure"}):
+            with self.subTest(change=change), patch.dict(self.api[route]["check_runs"][0], change):
+                self.assert_refused()
+        self.api[route] = {"total_count": 0, "check_runs": []}
+        self.assert_refused()
+
+    def test_no_grant_until_verified(self):
+        self.prepare_template()
+        self.api[TARGET + "/branches/main/protection"]["required_status_checks"]["checks"] = []
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "branch protection"):
+                reconcile(self.host, Path(tmp) / "state", self.req, MERGE)
+        self.assertFalse(any("/teams/" in path for _, path, _ in self.host.writes))
+
+    def test_never_replace_existing_operator_rules(self):
+        self.prepare_template()
+        self.host.protected = True
+        self.api[TARGET + "/branches/main/protection"]["required_status_checks"]["checks"] = []
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(ValueError, "branch protection"):
+            reconcile(self.host, Path(tmp) / "state", self.req, MERGE)
+        self.assertFalse(any("/protection" in path for _, path, _ in self.host.writes))
+
+    def test_unrelated_member_can_propose_without_push_or_cloud_permissions(self):
+        self.prepare_template()
+        self.host.contributions = {"memberTeam": "everyone", "restrictedRepositories": []}
+        public_team = "/orgs/store/teams/everyone"
+        self.api[public_team] = {"id": 123}
+        self.api[public_team + "/repos/store/hello-world"] = {}
+        with tempfile.TemporaryDirectory() as tmp:
+            reconcile(self.host, Path(tmp) / "state", self.req, MERGE)
+        grant = self.host.writes[-2]
+        self.assertEqual(grant, ("PUT", public_team + "/repos/store/hello-world",
+                                 {"permission": "pull"}))
+        self.assertEqual(self.host.writes[-1][2], {"permission": "push"})
+        self.assertEqual(self.host.changes[".github/CODEOWNERS"],
+                         blob_id("* @store/orders-engineering\n/.github/ @store/platform\n"))
+        self.api[TEAM + "/memberships/reviewer"] = None
+        with self.assertRaisesRegex(ValueError, "independent approval"):
+            self.host.approved_request(7)
+
+    def test_restricted_repository_is_never_shared(self):
+        self.prepare_template()
+        self.host.contributions = {"memberTeam": "everyone",
+                                   "restrictedRepositories": ["hello-world"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            reconcile(self.host, Path(tmp) / "state", self.req, MERGE)
+        self.assertFalse(any("/everyone/" in path for _, path, _ in self.host.writes))
 
     def test_git_encoding(self):
         self.assertEqual(blob_id("hello\n"), "ce013625030ba8dba906f756967f9e9ca394464a")

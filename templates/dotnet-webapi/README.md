@@ -11,6 +11,14 @@ curl -fsS http://127.0.0.1:8080/
 curl -fsS http://127.0.0.1:8080/healthz
 ```
 
+## Managed build
+
+The root [workload.yaml](workload.yaml) selects the central .NET "10" HTTP recipe.
+Keep local Docker builds for testing. Managed releases require the approved, pinned
+central workflow, its own Dockerfile and signed evidence for the exact source and image.
+The preview publisher remains in place during migration. Its earlier deployments have
+no retroactive approval.
+
 ## Verify the container
 
 Run `bash tests/check.sh` with Docker, kubectl and curl installed. The check renders each overlay, builds a non-root Ubuntu chiseled image and exercises both endpoints locally. CI has no publishing or deployment step.

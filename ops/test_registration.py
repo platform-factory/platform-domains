@@ -87,7 +87,7 @@ class Host(unittest.TestCase):
                 "POST",
                 "/app/installations/33/access_tokens",
                 {
-                    "permissions": {"contents": "read", "members": "read", "pull_requests": "read"},
+                    "permissions": {"contents": "read", "members": "read", "pull_requests": "read", "checks": "read"},
                     "repositories": ["platform-domains"],
                 },
             ),

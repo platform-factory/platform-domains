@@ -1,4 +1,7 @@
 name: __WORKLOAD__
 domain: __DOMAIN__
 runtime: http
+build:
+  language: dotnet
+  version: "10"
 dependencies: []

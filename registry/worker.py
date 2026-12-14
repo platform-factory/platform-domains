@@ -26,7 +26,7 @@ def delivery(org, raw, signature, secret):
     return event["number"]
 
 
-def process(org, number, apply, state):
+def process(org, number, apply, state, *, contributions=None):
     require(type(number) is int and number > 0, "Invalid pull request number")
     if apply:
         require(
@@ -38,6 +38,7 @@ def process(org, number, apply, state):
             "Use an absolute path on persistent worker storage outside this checkout",
         )
     provider = GitHub(org)
+    provider.contributions = contributions
     req, revision, reviewer = provider.approved_request(number)
     result = dict(
         status="approval-verified",

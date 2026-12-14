@@ -85,7 +85,10 @@ class Containers(unittest.TestCase):
                 repo = Path(run["repository"])
                 self.assertEqual(
                     model.read(repo / "workload.yaml"),
-                    {"name": name, "domain": "orders", "runtime": profile, "dependencies": []},
+                    {
+                        "name": name, "domain": "orders", "runtime": profile, "dependencies": [],
+                        "build": {"language": "python", "version": "3.13"},
+                    },
                 )
                 self.assertNotIn("http", run)
                 self.assertFalse((repo / "server.py").exists())

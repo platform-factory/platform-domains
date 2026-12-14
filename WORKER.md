@@ -66,3 +66,61 @@ For an operator retry, substitute `--pr NUMBER` for `--delivery`. Keep the same 
 ## Single-host execution
 
 An operator can use the [trusted runner](ops/README.md) to issue a scoped, short-lived installation token, lock the local binding ledger and verify one approved request. The dry run is the default. Keep GitHub App keys outside this repository.
+
+## Resolve the owning team for a release
+
+Run `python3 -B -m registry.trial` to exercise registration, replay and lookup
+for two disposable teams. For a trusted consumer use the following call with
+inputs from a protected registry reader and the worker ledger.
+
+```python
+from registry.ownership import resolve
+
+row = resolve(registry_clone, approved_pin, ledger_path, "orders", "status-api",
+              organization=org, owner_id=org_id, observed=current_repository_get)
+```
+
+The pin is a full Git commit selected outside the release request. Supply the
+current repository response from the host, including its owner and numeric ID.
+The resolver reads only immutable Git objects, verifies registration ancestry
+and owner continuity and uses a read-only SQLite connection. A renamed,
+transferred, unready, ambiguous or replaced repository needs investigation.
+Reject missing evidence, including the preview's absent registration. Start a
+separate reviewed rebind after an owner transfer and recheck retained access.
+No lookup confers IAM privileges or establishes MFA compliance.
+
+## Protect new repositories before granting access
+
+The worker requires [Checks read access](https://docs.github.com/en/rest/checks/runs). It verifies the registry job
+for the reviewed head and the generated repository's verify job for its actual
+head, each from the GitHub Actions App. Initial CI can still be pending. A
+failure or pending check leaves the existing ledger row incomplete. Retry
+the approved registration once CI succeeds. [Branch readback](https://docs.github.com/en/rest/branches/branch-protection) must require a
+current branch, the designated check issuer, stale-review dismissal, owner
+review, last-push approval and administrator enforcement. The worker verifies
+the head and numeric ID before granting either team access.
+
+Provision a visible platform team with write access through the independent
+enterprise installation so it can own .github/**. The reviewed template's
+CODEOWNERS is rendered with the registered application team and existing
+platform team. Confirm both ownership patterns and effective rules, including
+organization-level bypasses, with an independent operator. Test all workflows
+and review expectations on a disposable target before enabling registration.
+
+In a new enterprise installation include this block in the private
+installation.yaml. Supply the actual all-members team and restricted repository
+names separately. Leave organization base permissions disabled, verify private
+fork/PR support, check inherited access and bind restricted proposals to the
+approved team. For backward compatibility an installation without this block
+continues to grant only the owning team.
+
+```yaml
+contributions:
+  memberTeam: enterprise-members
+  restrictedRepositories: [example-restricted]
+```
+
+The members team receives pull access only after successful protection checks.
+This bootstrap path does not reconcile changes to existing grants. Offboarding,
+team transfers, or moving to a restricted repository require explicit removal,
+verification of inherited rights, and a separate controlled migration.

@@ -186,7 +186,7 @@ def propose(root, domain, name, template, write=True, *, profile=None):
     return req, body
 
 
-def scaffold(req, root=ROOT, render=True):
+def scaffold(req, root=ROOT, render=True, *, organization="platform-factory"):
     folder = root / "templates" / req.template
     require(folder.is_dir() and not folder.is_symlink(), "Missing trusted template")
     files = {}
@@ -202,4 +202,13 @@ def scaffold(req, root=ROOT, render=True):
                 )
             files[path.relative_to(folder).as_posix()] = body
     require("workload.yaml" in files, "Incomplete template")
+    if render:
+        if ".github/CODEOWNERS" in files:
+            org = slug(organization)
+            files[".github/CODEOWNERS"] = (
+                f"* @{org}/{slug(req.team)}\n/.github/ @{org}/platform\n"
+            )
+        from .build import validate as validate_build
+
+        validate_build(parse(files["workload.yaml"]), req)
     return files

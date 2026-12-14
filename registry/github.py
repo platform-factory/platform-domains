@@ -9,6 +9,7 @@ from urllib.request import build_opener, HTTPRedirectHandler, Request as HttpReq
 
 from .model import ROOT, PATH, parse, read, require, scaffold, slug, validate
 from .provision import approve
+from .protection import protection, readers, verify_rules, verify_run
 
 
 class NoRedirects(HTTPRedirectHandler):
@@ -27,6 +28,7 @@ def hashes(files):
 
 class GitHub:
     def __init__(self, org):
+        self.contributions = None
         self.org = slug(org)
         self.registry = f"/repos/{self.org}/platform-domains"
         self.token = os.environ.get("PF_APP_TOKEN")
@@ -69,6 +71,10 @@ class GitHub:
     def membership(self, team, user):
         result = self.api(f"/orgs/{self.org}/teams/{team}/memberships/{user}", missing=True)
         return result is not None and result["state"] == "active"
+
+    def check_run(self, dest, name, head):
+        report = self.api(f"{dest}/commits/{head}/check-runs?check_name={name}&filter=latest")
+        verify_run(report, name, head)
 
     def approved_request(self, number):
         source = self.registry
@@ -144,6 +150,7 @@ class GitHub:
                 break
             page += 1
         reviewer = approve(pr, reviews, req, self.membership)
+        self.check_run(source, "registry", pr["head"]["sha"])
         return req, revision, reviewer
 
     def lookup(self, req):
@@ -176,6 +183,9 @@ class GitHub:
             "Remote template differs from trusted starter files",
         )
         self.api(f"/orgs/{self.org}/teams/{req.team}")
+        reader = readers(self.contributions, req)
+        if reader:
+            self.api(f"/orgs/{self.org}/teams/{reader}")
 
     def create(self, req):
         require(req.source is not None, "No GitHub template configured for this starter")
@@ -194,7 +204,7 @@ class GitHub:
         dest = f"/repos/{self.org}/{req.name}"
         head = self.api(dest + "/git/ref/heads/main")["object"]["sha"]
         current = self.tree(req.name, head)
-        files = scaffold(req)
+        files = scaffold(req, organization=self.org)
         if current != hashes(files):
             require(
                 current == hashes(scaffold(req, render=False)),
@@ -219,27 +229,28 @@ class GitHub:
                 },
             )
             require(self.lookup(req) == repo_id, "Repository replaced during setup")
-            self.api(dest + "/git/refs/heads/main", "PATCH", {"sha": commit["sha"], "force": False})
+            head = commit["sha"]
+            self.api(dest + "/git/refs/heads/main", "PATCH", {"sha": head, "force": False})
         require(
             self.tree(req.name, "main") == hashes(files), "Unexpected content after initialisation"
         )
         require(self.lookup(req) == repo_id, "Repository replaced before access configuration")
-        self.api(
-            dest + "/branches/main/protection",
-            "PUT",
-            {
-                "required_status_checks": None,
-                "enforce_admins": True,
-                "restrictions": None,
-                "required_pull_request_reviews": {
-                    "dismiss_stale_reviews": True,
-                    "required_approving_review_count": 1,
-                },
-            },
-        )
-        require(self.lookup(req) == repo_id, "Repository replaced before team grant")
-        self.api(
-            f"/orgs/{self.org}/teams/{req.team}/repos/{self.org}/{req.name}",
-            "PUT",
-            {"permission": "push"},
-        )
+        path = dest + "/branches/main/protection"
+        existing = self.api(path, missing=True)
+        if existing is None:
+            self.api(path, "PUT", protection())
+        else:
+            # A retry cannot replace stricter operator-managed rules.
+            verify_rules(existing)
+        # New repository CI may still be pending. Leave ready=0 and retry later.
+        self.check_run(dest, "verify", head)
+        reader = readers(self.contributions, req)
+        for team, permission in ((reader, "pull"), (req.team, "push")):
+            if team is None:
+                continue
+            verify_rules(self.api(path))
+            require(self.lookup(req) == repo_id, "Repository replaced before team grant")
+            require(self.api(dest + "/git/ref/heads/main")["object"]["sha"] == head,
+                    "Repository head moved before team grant")
+            self.api(f"/orgs/{self.org}/teams/{team}/repos/{self.org}/{req.name}",
+                     "PUT", {"permission": permission})
