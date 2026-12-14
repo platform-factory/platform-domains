@@ -26,6 +26,21 @@ Run `./pf demo --output /path/to/new-directory` to pick a new location. The JSON
 | Empty container repository in Orders | `./pf demo --profile http` |
 | Original .NET starter with zero replicas | `./pf demo --example dotnet` |
 
+## Rehearse another organization
+
+[registry.adoption.register](registry/adoption.py) uses an empty temporary
+directory for a synthetic registry, worker ledger and one local Git repository
+per workload. Supply an organization, numeric owner ID and a list of entries
+with `domain`, `ownerGroup`, `reviewTeam`, `environments`, `name`, `profile`
+and a unique decimal string `repositoryId`. The rehearsal supports the Python
+HTTP and worker profiles. See the [two-team example](tests/test_adoption.py).
+
+Each request goes through final-revision review, provisioning, a separate
+source commit and replay. The handoff contains the pinned registry revision,
+domains and resolved repository bindings. Identities, dates and private host
+observations are synthetic. No GitHub repository, hosted permission, registry
+enrollment or infrastructure change is made by this rehearsal.
+
 ## Bring application source
 
 Select the workload’s behaviour with `--profile`. Your team owns its source, dependency choices and tests. The managed path requires the approved central build workflow. The local trial creates a new repository for the workload and its release files. The worker refuses to adopt a pre-existing repository. Running the registration CLI requires Python and Git. The [build matrix](registry/build-v1.json) currently supports .NET 10 HTTP and Python 3.13 for all profiles.
