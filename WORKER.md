@@ -33,6 +33,24 @@ python3 -m registry.worker --org example-org --delivery \
   --state /var/lib/platform-domains/bindings.sqlite --apply
 ```
 
+## Compare the published container starter
+
+From a clean, trusted checkout of the registry, compare the complete Git trees. This includes dotfiles, executable bits and every nested directory. The commands need read access only. They leave the catalogue and worker unchanged.
+
+```sh
+(
+  set -eu
+  remote=repos/platform-factory/template-container
+  test "$(gh api "$remote" --jq '[.is_template,.archived,.default_branch] | @tsv')" = "$(printf 'true\tfalse\tmain')"
+  expected=$(git rev-parse HEAD:templates/container)
+  published=$(gh api "$remote/commits/main" --jq '.commit.tree.sha')
+  test "$expected" = "$published"
+  printf 'Matching container starter tree %s\n' "$published"
+)
+```
+
+Stop on a difference. Check the publication history before enabling registration. A matching tree says nothing about team permissions, review enforcement or App access. Verify those separately using the [sandbox checklist](#prepare-a-sandbox).
+
 ## What happens on retry
 
 | Observed state | Behaviour |
