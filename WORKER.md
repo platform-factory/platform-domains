@@ -22,7 +22,7 @@ It checks the actual merged PR, the file and its Git blob, the default branch hi
 
 Finish pending registrations before changing the catalogue. Upgrade the trusted worker to the same reviewed revision. A catalogue mismatch blocks both paths. Confirm that `template` and `profile` match the registered request. Keep the numeric binding for the separate release review.
 
-The selected template must have the same files at the reviewed PR head, the first parent of the merge, current registry main and the trusted worker. Finish pending registrations before updating a template. A mismatch stops processing before any write. Existing repositories keep their current files and receive template fixes through separate workload PRs.
+The selected template, registry CODEOWNERS and registry workflow files must match at the reviewed PR head, the first parent of the merge, current registry main and the trusted worker. The worker also compares the registration blob, owner and catalogue at review and merge. Finish pending registrations before updating templates or review controls. A mismatch stops processing before any write. Existing repositories keep their current files and receive template fixes through separate workload PRs.
 
 For automated processing, subscribe the App to [pull request events](https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request). A trusted receiver should enqueue closed, merged registration events and preserve the original body and signature. Pass the raw body on standard input, the original `X-Hub-Signature-256` in `PF_SIGNATURE` and the webhook secret in `PF_WEBHOOK_SECRET`. The worker [checks the signature](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries) and reloads the PR from GitHub. Only the configured registry and a verified PR number are used.
 
@@ -81,7 +81,8 @@ row = resolve(registry_clone, approved_pin, ledger_path, "orders", "status-api",
 ```
 
 The pin is a full Git commit selected outside the release request. Supply the
-current repository response from the host, including its owner and numeric ID.
+current repository response from the host, including its owner, numeric ID,
+private visibility, default branch and archive status.
 The resolver reads only immutable Git objects, verifies registration ancestry
 and owner continuity and uses a read-only SQLite connection. A renamed,
 transferred, unready, ambiguous or replaced repository needs investigation.

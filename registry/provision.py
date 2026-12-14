@@ -1,27 +1,45 @@
 """Approval policy and durable binding. Providers own every external write."""
 
-from pathlib import Path
+import re
 import sqlite3
 import subprocess
+from datetime import datetime
+from pathlib import Path
 
 from .model import require, scaffold
 
 
+def _timestamp(value):
+    require(isinstance(value, str), "Missing review time")
+    moment = datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
+    require(moment.isoformat() + "Z" == value, "Noncanonical review time")
+    return moment
+
+
 def approve(pr, reviews, request, member):
-    require(pr["merged"] and pr["base"]["ref"] == "main", "Expected a merged request into main")
+    require(
+        pr["merged"] is True and pr["base"]["ref"] == "main"
+        and re.fullmatch("[a-f0-9]{40}", pr["head"]["sha"]),
+        "Expected a merged request into main with an exact head",
+    )
+    author = pr["user"]["id"]
+    require(type(author) is int and author > 0, "Unknown request author")
+    merged = _timestamp(pr["merged_at"])
     latest = {}
     for review in reviews:  # GitHub returns reviews in chronological order.
         if review["state"] in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
-            latest[review["user"]["id"]] = review
+            identity = review["user"]["id"]
+            require(type(identity) is int and identity > 0, "Unknown reviewer")
+            latest[identity] = review
     for user_id, review in latest.items():
         user = review["user"]
         if (
-            user_id != pr["user"]["id"]
+            user_id != author
             and user["type"] == "User"
             and review["state"] == "APPROVED"
             and review["commit_id"] == pr["head"]["sha"]
-            and review["submitted_at"] <= pr["merged_at"]
-            and member(request.team, user["login"])
+            and _timestamp(review["submitted_at"]) <= merged
+            and member(request.team, user["login"]) is True
         ):
             return user["login"]
     raise ValueError(f"Missing independent approval by {request.team} on the final revision")

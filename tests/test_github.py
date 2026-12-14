@@ -11,8 +11,8 @@ import yaml
 
 from registry.github import GitHub, blob_id, hashes
 from registry.model import ROOT, document, read, scaffold, validate
+from registry.protection import verify_rules
 from registry.provision import reconcile
-
 
 REG = "/repos/store/platform-domains"
 PR = REG + "/pulls/7"
@@ -106,7 +106,10 @@ class GitHubTests(unittest.TestCase):
         self.req = validate(path, obj, read(ROOT / DOMAIN), catalog)
         self.host.template = f"/repos/store/{self.req.source}"
         body = yaml.safe_dump(obj)
-        inputs = {p: (ROOT / p).read_text() for p in [DOMAIN, "catalog.yaml"]}
+        inputs = {
+            p: (ROOT / p).read_text()
+            for p in [DOMAIN, "catalog.yaml", ".github/CODEOWNERS", ".github/workflows/validate.yml"]
+        }
         if self.template == "container":
             inputs["catalog.yaml"] = yaml.safe_dump(catalog)
         before = hashes(inputs)
@@ -189,6 +192,42 @@ class GitHubTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "branch protection"):
                 reconcile(self.host, Path(tmp) / "state", self.req, MERGE)
         self.assertFalse(any("/teams/" in path for _, path, _ in self.host.writes))
+
+    def test_conflicting_check_issuers_or_ambiguous_approvals_stop_access(self):
+        protection = rules()
+        reviews = protection["required_pull_request_reviews"]
+        for changes in (
+            {"required_approving_review_count": True},
+            {"bypass_pull_request_allowances": {"users": ["example"]}},
+            {"bypass_pull_request_allowances": {"teams": None}},
+        ):
+            with self.subTest(change=changes), patch.dict(reviews, changes):
+                with self.assertRaisesRegex(ValueError, "branch protection"):
+                    verify_rules(protection)
+        protection["required_status_checks"]["checks"].append({"context": "verify", "app_id": 99})
+        with self.assertRaisesRegex(ValueError, "branch protection"):
+            verify_rules(protection)
+
+    def test_success_is_rechecked_before_granting_owner_write(self):
+        self.prepare_template()
+        self.host.contributions = {"memberTeam": "everyone", "restrictedRepositories": []}
+        public_team = "/orgs/store/teams/everyone"
+        self.api[public_team] = {"id": 123}
+        self.api[public_team + "/repos/store/hello-world"] = {}
+        route = TARGET + "/commits/prepared/check-runs?check_name=verify&filter=latest"
+        original = self.host.api
+
+        def serve(path, *args, **kwargs):
+            result = original(path, *args, **kwargs)
+            if path == route:
+                self.api[route] = {"total_count": 0, "check_runs": []}
+            return result
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(self.host, "api", serve):
+            with self.assertRaisesRegex(ValueError, "successful trusted check"):
+                reconcile(self.host, Path(tmp) / "state", self.req, MERGE)
+        grants = [data for _, path, data in self.host.writes if "/teams/" in path]
+        self.assertEqual(grants, [{"permission": "pull"}])
 
     def test_never_replace_existing_operator_rules(self):
         self.prepare_template()
@@ -290,6 +329,18 @@ class GitHubTests(unittest.TestCase):
     def test_merge_blob_must_match_reviewed_blob(self):
         self.api[REG + "/commits/" + MERGE]["files"][0]["sha"] = "replacement"
         self.assert_refused()
+
+    def test_drift_in_reviewed_head_and_control_paths_stops_registration(self):
+        route = REG + f"/git/trees/{HEAD}?recursive=1"
+        for path in (DOMAIN, "catalog.yaml", self.req.path):
+            with self.subTest(path=path), patch.dict(self.api, {route: tree(self.after | {path: "different"})}):
+                self.assert_refused()
+        for revision in (HEAD, PARENT, CURRENT):
+            route = REG + f"/git/trees/{revision}?recursive=1"
+            for path in (".github/CODEOWNERS", ".github/workflows/validate.yml", ".github/workflows/extra.yml"):
+                previous = {item["path"]: item["sha"] for item in self.api[route]["tree"]}
+                with self.subTest(path=path), patch.dict(self.api, {route: tree(previous | {path: "different"})}):
+                    self.assert_refused()
 
     def test_approval_cannot_be_reused_for_a_new_template(self):
         path = f"templates/{self.req.template}/workload.yaml"

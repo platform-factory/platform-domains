@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 import yaml
+
 from registry.model import ROOT, propose, scaffold
 from registry.ownership import resolve
 from registry.trial import ORG, git, observed, register
@@ -47,6 +48,8 @@ class Ownership(unittest.TestCase):
         for changes in (
             {"name": "other"},
             {"archived": True},
+            {"private": False},
+            {"default_branch": "changed"},
             {"id": 10003},
             {"id": True},
             {"owner": {"id": 2, "login": ORG}},

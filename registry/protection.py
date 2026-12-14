@@ -27,6 +27,8 @@ def protection():
 def verify_rules(actual):
     reviews = actual.get("required_pull_request_reviews") or {}
     checks = actual.get("required_status_checks") or {}
+    bypasses = reviews.get("bypass_pull_request_allowances", {})
+    matched = [row for row in checks.get("checks", []) if row.get("context") == "verify"]
     require(
         actual.get("enforce_admins", {}).get("enabled") is True
         and actual.get("allow_force_pushes", {}).get("enabled") is False
@@ -34,13 +36,14 @@ def verify_rules(actual):
         and reviews.get("dismiss_stale_reviews") is True
         and reviews.get("require_code_owner_reviews") is True
         and reviews.get("require_last_push_approval") is True
-        and reviews.get("required_approving_review_count", 0) >= 1
-        and not any(reviews.get("bypass_pull_request_allowances", {}).values())
+        and type(reviews.get("required_approving_review_count")) is int
+        and reviews["required_approving_review_count"] >= 1
+        and isinstance(bypasses, dict)
+        and all(entries == [] for entries in bypasses.values())
         and checks.get("strict") is True
-        and any(
-            row.get("context") == "verify" and row.get("app_id") == ACTIONS_ID
-            for row in checks.get("checks", [])
-        ),
+        and len(matched) == 1
+        and type(matched[0].get("app_id")) is int
+        and matched[0]["app_id"] == ACTIONS_ID,
         "Missing required branch protection",
     )
 
@@ -48,9 +51,11 @@ def verify_rules(actual):
 def verify_run(report, name, head):
     rows = report["check_runs"]
     require(
-        report["total_count"] == len(rows) == 1
+        type(report["total_count"]) is int
+        and report["total_count"] == len(rows) == 1
         and rows[0]["name"] == name
         and rows[0]["head_sha"] == head
+        and type(rows[0]["app"]["id"]) is int
         and rows[0]["app"]["id"] == ACTIONS_ID
         and rows[0]["status"] == "completed"
         and rows[0]["conclusion"] == "success",

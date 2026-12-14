@@ -95,6 +95,8 @@ def resolve(root, pin, ledger, domain, name, *, organization, owner_id, observed
     require(
         isinstance(observed, dict)
         and observed.get("archived") is False
+        and observed.get("private") is True
+        and observed.get("default_branch") == "main"
         and observed.get("name") == name
         and type(observed.get("id")) is int
         and observed["id"] == repo

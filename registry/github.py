@@ -4,12 +4,14 @@ import base64
 import hashlib
 import json
 import os
+import re
 from urllib.error import HTTPError
-from urllib.request import build_opener, HTTPRedirectHandler, Request as HttpRequest
+from urllib.request import HTTPRedirectHandler, build_opener
+from urllib.request import Request as HttpRequest
 
-from .model import ROOT, PATH, parse, read, require, scaffold, slug, validate
-from .provision import approve
+from .model import PATH, ROOT, parse, read, require, scaffold, slug, validate
 from .protection import protection, readers, verify_rules, verify_run
+from .provision import approve
 
 
 class NoRedirects(HTTPRedirectHandler):
@@ -24,6 +26,19 @@ def blob_id(body):
 
 def hashes(files):
     return {name: blob_id(body) for name, body in files.items()}
+
+
+def review_controls():
+    """Return the owner map and validation workflows from the installed worker."""
+    owner_map = ROOT / ".github/CODEOWNERS"
+    workflows = ROOT / ".github/workflows"
+    paths = [owner_map, *sorted(path for path in workflows.rglob("*") if path.is_file())]
+    require(
+        workflows / "validate.yml" in paths
+        and all(path.is_file() and not path.is_symlink() for path in paths),
+        "Missing trusted registration controls",
+    )
+    return hashes({p.relative_to(ROOT).as_posix(): p.read_bytes().decode() for p in paths})
 
 
 class GitHub:
@@ -81,7 +96,8 @@ class GitHub:
         endpoint = f"{source}/pulls/{number}"
         pr = self.api(endpoint)
         require(
-            pr["merged"] and pr["base"]["ref"] == "main" and pr["changed_files"] == 1,
+            pr["merged"] is True and pr["base"]["ref"] == "main"
+            and type(pr["changed_files"]) is int and pr["changed_files"] == 1,
             "Only single-file registrations merged into main are eligible",
         )
         require(pr["base"]["repo"]["owner"]["id"] == self.owner_id, "Wrong registry owner")
@@ -92,8 +108,12 @@ class GitHub:
         domain, name = map(slug, match.groups())
         revision = pr["merge_commit_sha"]
         default = self.api(source + "/branches/main")
-        require(default["protected"], "The registry main branch must be protected")
+        require(default["protected"] is True, "The registry main branch must be protected")
         current = default["commit"]["sha"]
+        require(
+            all(re.fullmatch("[a-f0-9]{40}", sha) for sha in (pr["head"]["sha"], revision, current)),
+            "Expected immutable registry revisions",
+        )
         commit = self.api(source + "/commits/" + revision)
         require(
             len(commit["parents"]) in (1, 2)
@@ -132,9 +152,20 @@ class GitHub:
         # The registration names a template, not a version. Bind it to the files
         # the reviewer saw, even if main advanced before merge or worker startup.
         reviewed = self.tree("platform-domains", pr["head"]["sha"])
+        require(
+            reviewed.get(path) == change["sha"]
+            and all(reviewed.get(field) == before[field] for field in ("catalog.yaml", owner_path)),
+            "Reviewed registration or authority differs from the merge",
+        )
+        controls = review_controls()
         prefix = f"templates/{req.template}/"
         expected = hashes(scaffold(req, render=False))
         for snapshot in (reviewed, before, after):
+            actual = {
+                name: sha for name, sha in snapshot.items()
+                if name == ".github/CODEOWNERS" or name.startswith(".github/workflows/")
+            }
+            require(actual == controls, "Registration review controls changed")
             files = {
                 name.removeprefix(prefix): sha
                 for name, sha in snapshot.items()
@@ -160,8 +191,9 @@ class GitHub:
         require(
             repo["owner"]["id"] == self.owner_id
             and repo["name"] == req.name
-            and repo["private"]
-            and not repo["archived"]
+            and repo["private"] is True
+            and repo["archived"] is False
+            and type(repo["id"]) is int and repo["id"] > 0
             and repo["default_branch"] == "main",
             "Target repository owner, name, privacy, state or default branch differs",
         )
@@ -243,11 +275,11 @@ class GitHub:
             # A retry cannot replace stricter operator-managed rules.
             verify_rules(existing)
         # New repository CI may still be pending. Leave ready=0 and retry later.
-        self.check_run(dest, "verify", head)
         reader = readers(self.contributions, req)
         for team, permission in ((reader, "pull"), (req.team, "push")):
             if team is None:
                 continue
+            self.check_run(dest, "verify", head)
             verify_rules(self.api(path))
             require(self.lookup(req) == repo_id, "Repository replaced before team grant")
             require(self.api(dest + "/git/ref/heads/main")["object"]["sha"] == head,

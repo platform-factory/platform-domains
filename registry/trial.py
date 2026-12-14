@@ -33,6 +33,8 @@ def observed(name, number):
         "id": number,
         "owner": {"login": ORG, "id": 1},
         "archived": False,
+        "private": True,
+        "default_branch": "main",
     }
 
 
