@@ -1,6 +1,7 @@
 """Isolated operator checks. No keys, cryptographic signatures, network or real repositories."""
 
 import base64
+from contextlib import closing
 import io
 import json
 import os
@@ -115,6 +116,29 @@ class Host(unittest.TestCase):
         self.assertEqual(runner.run(self.home, 7, apply=True)["status"], "unchanged")
         self.assertEqual(len(self.fixture.host.writes), count)
         self.assertEqual(self.state.stat().st_mode & 0o777, 0o600)
+
+    def test_backup_restores_binding_and_refuses_replaced_repository(self):
+        runner.run(self.home, initialize=True)
+        original = runner.run(self.home, 7, apply=True)
+        writes = self.fixture.host.writes.copy()
+        snapshot = self.home / "snapshot.sqlite"
+        snapshot.touch(mode=0o600, exist_ok=False)
+        with closing(sqlite3.connect(self.state)) as source, closing(sqlite3.connect(snapshot)) as dest:
+            source.backup(dest)
+            self.assertEqual(dest.execute("PRAGMA integrity_check").fetchall(), [("ok",)])
+
+        # Simulate losing the worker volume and restoring the offline snapshot.
+        self.state.unlink()
+        with self.assertRaises(runner.Stop):
+            runner.run(self.home, 7, apply=True)
+        snapshot.rename(self.state)
+        replay = runner.run(self.home, 7, apply=True)
+        self.assertEqual(replay["status"], "unchanged")
+        self.assertEqual(replay["repository_id"], original["repository_id"])
+        self.fixture.api[fixtures.TARGET]["id"] += 1
+        with self.assertRaisesRegex(ValueError, "Bound repository missing or replaced"):
+            runner.run(self.home, 7, apply=True)
+        self.assertEqual(self.fixture.host.writes, writes)
 
     def test_team_verification_fails_before_create_and_revokes(self):
         runner.run(self.home, initialize=True)

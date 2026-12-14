@@ -39,7 +39,7 @@ Select the workload’s behaviour with `--profile`. Your team keeps its existing
 
 The [container starter](templates/container/) adds no application source. For a working .NET API use `--template dotnet-webapi` instead of `--profile`. Both paths use the same review and repository checks.
 
-**The generic starter is local only in this catalogue.** The archived placeholder is not a source for new repositories. You can preview and simulate all four profiles. The CLI rejects `--pr` for this starter before contacting GitHub. An operator can [configure a trusted template](WORKER.md#prepare-a-sandbox) in a separate installation.
+**The generic starter is local only in this catalogue.** Platform Factory publishes a [copy of the starter](https://github.com/platform-factory/template-container). Live registration stays disabled until the owner team, independent approval and GitHub App installation are verified. You can preview and simulate all four profiles. The CLI rejects `--pr` for this starter before contacting GitHub. An operator can [configure a trusted template](WORKER.md#prepare-a-sandbox) in a separate installation.
 
 ## Request a workload
 
