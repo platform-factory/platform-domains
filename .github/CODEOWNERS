@@ -1,2 +1,3 @@
+# The Orders team is a registration example. Public sample changes go to the
+# platform maintainers. Adopters configure their own verified team mappings.
 * @platform-factory/platform
-/domains/orders/workloads/*.yaml @platform-factory/orders-engineering
