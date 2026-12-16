@@ -1,2 +1,3 @@
-* @platform-factory/platform
-/.github/ @platform-factory/platform
+# Public repository notifications only. Adopters must configure their own owners.
+# The registration worker replaces this file with adopter team mappings.
+* @thecloudgeek
