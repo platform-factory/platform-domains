@@ -1,4 +1,7 @@
 name: "__WORKLOAD__"
 domain: "__DOMAIN__"
 runtime: "__PROFILE__"
+build:
+  language: python
+  version: "3.13"
 dependencies: []

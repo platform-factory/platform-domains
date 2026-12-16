@@ -1,6 +1,8 @@
 # platform-domains
 
-Start with a domain such as [Orders](domains/orders/domain.yaml). The domain names its owner and the environments where its workloads may run. [Management](https://github.com/platform-factory/platform-management) reads a pinned copy to provision the environment. This registry also handles requests for a repository per workload.
+Start with a domain such as [Orders](examples/registry/domains/orders/domain.yaml). The domain names its owner and the environments where its workloads may run. [Management](https://github.com/platform-factory/platform-management) reads a pinned copy to provision the environment. This registry also handles requests for a repository per workload.
+
+Use the top-level `catalog.yaml` and `domains/` for your installation. Replace the sample domain and team map together with the corresponding CODEOWNERS rules. The `registry` check runs `./pf validate` against the active domain and workload records and renders each configured starter profile. The demo and its tests read a separate [example registry](examples/registry/) so they still work after Orders is removed. Keep the trusted worker on the independently reviewed installation revision.
 
 The [local trial](#run-the-local-trial) simulates domain review. The [trusted runner](ops/) checks a merged registration before it can create a private repository and record its numeric ID. The public [Hello World](https://github.com/platform-factory/hello-world) deployment is a separate platform-owned test. It needs no managed data.
 
@@ -26,9 +28,24 @@ Run `./pf demo --output /path/to/new-directory` to pick a new location. The JSON
 | Empty container repository in Orders | `./pf demo --profile http` |
 | Original .NET starter with zero replicas | `./pf demo --example dotnet` |
 
-## Bring your own container
+## Rehearse another organization
 
-Select the workload’s behaviour with `--profile`. Your team keeps its existing language, image build and test process. The local trial creates a new repository for the workload and its release files. The worker refuses to adopt a pre-existing repository. Running the registration CLI requires Python and Git. The image has no Python or .NET requirement.
+[registry.adoption.register](registry/adoption.py) uses an empty temporary
+directory for a synthetic registry, worker ledger and one local Git repository
+per workload. Supply an organization, numeric owner ID and a list of entries
+with `domain`, `ownerGroup`, `reviewTeam`, `environments`, `name`, `profile`
+and a unique decimal string `repositoryId`. The rehearsal supports the Python
+HTTP and worker profiles. See the [two-team example](tests/test_adoption.py).
+
+Each request goes through final-revision review, provisioning, a separate
+source commit and replay. The handoff contains the pinned registry revision,
+domains and resolved repository bindings. Identities, dates and private host
+observations are synthetic. No GitHub repository, hosted permission, registry
+enrollment or infrastructure change is made by this rehearsal.
+
+## Bring application source
+
+Select the workload’s behaviour with `--profile`. Your team owns its source, dependency choices and tests. The managed path requires the approved central build workflow. The local trial creates a new repository for the workload and its release files. The worker refuses to adopt a pre-existing repository. Running the registration CLI requires Python and Git. The [build matrix](registry/build-v1.json) currently supports .NET 10 HTTP and Python 3.13 for all profiles.
 
 | Profile | What the team supplies |
 |---|---|
@@ -77,11 +94,21 @@ The [Orders record](domains/orders/domain.yaml) uses `ownerGroup: orders-enginee
 
 ## What gets created
 
-For a container, the [starter](templates/container/) records the approved name, domain and profile. Its three overlays render no Kubernetes objects. Build, test and scan your image independently. Use the [candidate generator and reviewer](https://github.com/platform-factory/platform-config/tree/main/fleet/containers) to prepare one environment and check it against the reviewed registration and digest. Verify the bound numeric repository ID before requesting a release. The pilot publisher only builds Hello World.
+For a container, the [starter](templates/container/) records the approved name, domain and profile. Its three overlays render no Kubernetes objects. Select `build.language` and a quoted `build.version` in the root workload.yaml. Run `./pf validate-build ../YOUR-REPOSITORY/workload.yaml` to check its shape. Only the central builder can produce a managed candidate, using its own recipe. Use the [candidate generator and reviewer](https://github.com/platform-factory/platform-config/tree/main/fleet/containers) to prepare one environment and check it against the reviewed registration and digest. Verify the bound numeric repository ID before requesting a release. The pilot publisher only builds Hello World.
 
 The optional [.NET starter](templates/dotnet-webapi/) contains an HTTP API, a health endpoint, a non-root chiseled runtime image definition, CI smoke checks, agent instructions and Kustomize overlays. All three overlays start at zero replicas with an unpublished image. The controller path is described in the [worker runbook](WORKER.md).
 
 The registration worker stops after repository setup. See [workload delivery](https://github.com/platform-factory/platform-factory/blob/main/docs/design/workload-delivery.md) for what happens after registration. It does not provision Google Cloud identities, registries or databases, register Argo CD applications, configure telemetry or activate a release.
+
+## Upgrade the starter and worker
+
+Drain pending registrations before changing either template. Compare both templates
+against reviewed sibling checkouts with `python3 -B check_templates.py`. Upgrade the
+worker, protected catalogue and starter copies together. Repeat the parity check at
+the reviewed pins before reopening registration. Existing repositories must add
+their own reviewed build declaration. Keep the original release pair selected
+until a replacement is signed and verified. Revert worker and templates together
+if parity or independent review fails.
 
 ## Check changes
 

@@ -12,7 +12,7 @@ import tempfile
 
 import yaml
 
-from .model import ROOT, inventory, propose, require, slug
+from .model import EXAMPLE, ROOT, check_starters, inventory, propose, require, slug
 from .provision import Local, approve, git, reconcile
 
 PROFILES = ("http", "worker", "job", "cronjob")
@@ -85,7 +85,7 @@ def demo(output=None, *, profile=None, example=None):
     base = directory / "platform-domains"
     (base / "domains/orders").mkdir(parents=True)
     for path in ("catalog.yaml", "domains/orders/domain.yaml"):
-        shutil.copyfile(ROOT / path, base / path)
+        shutil.copyfile(EXAMPLE / path, base / path)
     git(base, "init", "-q", "-b", "main")
     git(base, "add", "--all")
     git(base, "commit", "-qm", "Register example Orders domain")
@@ -178,6 +178,8 @@ def check_change(root, base):
 def parser():
     cli = argparse.ArgumentParser(prog="pf", description="Register a workload with its domain")
     commands = cli.add_subparsers(dest="command", required=True)
+    build = commands.add_parser("validate-build", help="check a top-level workload.yaml")
+    build.add_argument("file", type=Path)
     check = commands.add_parser("validate", help="check local domain and workload declarations")
     check.add_argument("--base", help="check the committed PR diff against a base Git SHA")
     run = commands.add_parser(
@@ -196,7 +198,7 @@ def parser():
     create.add_argument("name")
     create.add_argument("--domain", required=True)
     source = create.add_mutually_exclusive_group(required=True)
-    source.add_argument("--profile", choices=PROFILES, help="bring your own image")
+    source.add_argument("--profile", choices=PROFILES, help="select the workload execution profile")
     source.add_argument("--template", help="use a language starter, e.g. dotnet-webapi")
     mode = create.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="show the request without writing")
@@ -209,8 +211,14 @@ def parser():
 def run(args):
     if args.command == "demo":
         return demo(args.output, profile=args.profile, example=args.example)
+    if args.command == "validate-build":
+        from .build import validate as validate_build
+        from .model import read
+
+        return validate_build(read(args.file))
     if args.command == "validate":
-        _, domains, names = inventory(ROOT)
+        catalog, domains, names = inventory(ROOT)
+        check_starters(catalog)
         if args.base:
             check_change(ROOT, args.base)
         return dict(status="valid", domains=sorted(domains), workloads=sorted(names))

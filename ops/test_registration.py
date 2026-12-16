@@ -49,6 +49,7 @@ class Host(unittest.TestCase):
         self.sign.return_value.stdout = b"mock"
         self.fixture = fixtures.GitHubTests()
         self.fixture.setUp()
+        self.addCleanup(self.fixture.doCleanups)
         self.fixture.prepare_template()
 
         def request(client, path, method="GET", data=None, missing=False):
@@ -87,7 +88,7 @@ class Host(unittest.TestCase):
                 "POST",
                 "/app/installations/33/access_tokens",
                 {
-                    "permissions": {"contents": "read", "members": "read", "pull_requests": "read"},
+                    "permissions": {"contents": "read", "members": "read", "pull_requests": "read", "checks": "read"},
                     "repositories": ["platform-domains"],
                 },
             ),

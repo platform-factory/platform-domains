@@ -110,7 +110,7 @@ def mint(cfg, key, apply):
         and installation["suspended_at"] is None,
         "Unexpected or suspended GitHub App installation.",
     )
-    permissions = {"contents": "read", "members": "read", "pull_requests": "read"}
+    permissions = {"contents": "read", "members": "read", "pull_requests": "read", "checks": "read"}
     body = {"permissions": permissions}
     if apply:
         permissions.update(contents="write", administration="write")
@@ -135,6 +135,7 @@ def run(home, pr=None, *, initialize=False, apply=False):
     with config.open("rb") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         cfg = read(config)
+        contributions = cfg.pop("contributions", None)
         fields(cfg, "org", "orgId", "appId", "installationId")
         slug(cfg["org"])
         for key in ("orgId", "appId", "installationId"):
@@ -161,7 +162,8 @@ def run(home, pr=None, *, initialize=False, apply=False):
                 "Unexpected token lifetime. Check the host clock.",
             )
             os.environ["PF_APP_TOKEN"] = token
-            return worker.process(cfg["org"], pr, apply, state if apply else None)
+            return worker.process(cfg["org"], pr, apply, state if apply else None,
+                                  contributions=contributions)
         finally:
             os.environ.pop("PF_APP_TOKEN", None)
             try:

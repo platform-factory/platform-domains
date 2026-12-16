@@ -1,11 +1,11 @@
 """Local integration and failure cases. No live credentials or network."""
 
-from pathlib import Path
 import hmac
 import json
 import shutil
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from registry import cli, model, provision, worker
@@ -20,7 +20,7 @@ class RegistrationTests(unittest.TestCase):
         self.root = Path(temp.name)
         (self.root / "domains/orders").mkdir(parents=True)
         for path in ["catalog.yaml", "domains/orders/domain.yaml"]:
-            shutil.copyfile(model.ROOT / path, self.root / path)
+            shutil.copyfile(model.EXAMPLE / path, self.root / path)
         self.req, self.body = model.propose(self.root, *ARGS, write=False)
         self.state = self.root / "ledger.sqlite"
         self.host = provision.Local(self.root)
@@ -76,7 +76,7 @@ class RegistrationTests(unittest.TestCase):
 
     def test_retired_names_are_rejected(self):
         for entry, value in [("retiredDomains", "orders"), ("retiredWorkloads", "hello-world")]:
-            original = (model.ROOT / "catalog.yaml").read_text()
+            original = (model.EXAMPLE / "catalog.yaml").read_text()
             (self.root / "catalog.yaml").write_text(
                 original.replace(f"{entry}: []", f"{entry}: [{value}]")
             )
@@ -87,14 +87,14 @@ class RegistrationTests(unittest.TestCase):
         pr = {
             "merged": True,
             "base": {"ref": "main"},
-            "head": {"sha": "head"},
+            "head": {"sha": "a" * 40},
             "user": {"id": 1},
             "merged_at": "2026-12-13T12:00:00Z",
         }
         review = dict(
             user=dict(id=2, login="reviewer", type="User"),
             state="APPROVED",
-            commit_id="head",
+            commit_id="a" * 40,
             submitted_at="2026-12-13T11:00:00Z",
         )
 
@@ -102,10 +102,19 @@ class RegistrationTests(unittest.TestCase):
             return (team, login) == ("orders-engineering", "reviewer")
 
         self.assertEqual(provision.approve(pr, [review], self.req, member), "reviewer")
+        for changes in (
+            {"merged": "false"}, {"head": {"sha": "head"}}, {"user": {"id": "1"}},
+            {"user": {"id": True}}, {"merged_at": "unknown"},
+        ):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                provision.approve(pr | changes, [review], self.req, member)
         for reviews in [
             [],
             [dict(review, commit_id="stale")],
             [dict(review, user=dict(review["user"], id=1))],
+            [dict(review, user=dict(review["user"], id="1"))],
+            [dict(review, user=dict(review["user"], id=True))],
+            [dict(review, submitted_at="")],
             [dict(review, user=dict(review["user"], login="outsider"))],
             [dict(review, user=dict(review["user"], type="Bot"))],
             [dict(review, submitted_at="2026-12-14T00:00:00Z")],

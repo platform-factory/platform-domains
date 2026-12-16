@@ -36,10 +36,10 @@ class Containers(unittest.TestCase):
     def test_local_examples_cannot_be_registered_as_templates(self):
         for example in ("python", "dotnet"):
             with self.subTest(example=example), self.assertRaisesRegex(ValueError, "Unapproved"):
-                model.propose(model.ROOT, "orders", "sample", example, write=False)
+                model.propose(model.EXAMPLE, "orders", "sample", example, write=False)
 
     def test_unconfigured_container_never_submits_or_generates(self):
-        req, body = model.propose(model.ROOT, "orders", "status-api", "container",
+        req, body = model.propose(model.EXAMPLE, "orders", "status-api", "container",
                                   write=False, profile="http")
         self.assertIsNone(req.source)
         with patch("registry.cli.subprocess.check_output") as gh:
@@ -71,7 +71,8 @@ class Containers(unittest.TestCase):
                         "--dry-run",
                     ]
                 )
-                result = cli.run(args)
+                with patch.object(cli, "ROOT", model.EXAMPLE):
+                    result = cli.run(args)
                 self.assertEqual(result["status"], "preview")
                 self.assertEqual(result["reviewer"], "orders-engineering")
                 self.assertEqual(
@@ -85,7 +86,10 @@ class Containers(unittest.TestCase):
                 repo = Path(run["repository"])
                 self.assertEqual(
                     model.read(repo / "workload.yaml"),
-                    {"name": name, "domain": "orders", "runtime": profile, "dependencies": []},
+                    {
+                        "name": name, "domain": "orders", "runtime": profile, "dependencies": [],
+                        "build": {"language": "python", "version": "3.13"},
+                    },
                 )
                 self.assertNotIn("http", run)
                 self.assertFalse((repo / "server.py").exists())
@@ -100,7 +104,7 @@ class Containers(unittest.TestCase):
                     )
 
     def test_request_cannot_approve_an_image_or_change_authority(self):
-        catalog, domains, _ = model.inventory(model.ROOT)
+        catalog, domains, _ = model.inventory(model.EXAMPLE)
         doc = model.document("orders", "report", "container", catalog, "job")
         for changes in (
             {"image": "x:latest"},
@@ -125,4 +129,4 @@ class Containers(unittest.TestCase):
             ("cart", "pod"),
         ):
             with self.subTest(name=name, profile=profile), self.assertRaises(ValueError):
-                model.propose(model.ROOT, "orders", name, "container", write=False, profile=profile)
+                model.propose(model.EXAMPLE, "orders", name, "container", write=False, profile=profile)

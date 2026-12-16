@@ -7,6 +7,7 @@ import re
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
+EXAMPLE = ROOT / "examples/registry"
 API = "platform.thecloudgeek.io/v1alpha1"
 SLUG = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 PATH = re.compile(r"domains/([^/]+)/workloads/([^/]+)\.yaml")
@@ -186,7 +187,7 @@ def propose(root, domain, name, template, write=True, *, profile=None):
     return req, body
 
 
-def scaffold(req, root=ROOT, render=True):
+def scaffold(req, root=ROOT, render=True, *, organization="platform-factory"):
     folder = root / "templates" / req.template
     require(folder.is_dir() and not folder.is_symlink(), "Missing trusted template")
     files = {}
@@ -202,4 +203,39 @@ def scaffold(req, root=ROOT, render=True):
                 )
             files[path.relative_to(folder).as_posix()] = body
     require("workload.yaml" in files, "Incomplete template")
+    if render:
+        if ".github/CODEOWNERS" in files:
+            org = slug(organization)
+            files[".github/CODEOWNERS"] = (
+                f"* @{org}/{slug(req.team)}\n/.github/ @{org}/platform\n"
+            )
+        from .build import validate as validate_build
+
+        validate_build(parse(files["workload.yaml"]), req)
     return files
+
+
+def check_starters(catalog):
+    """Render every profile in the active catalogue, even before the first request."""
+    entries = catalog["templates"]
+    require(isinstance(entries, dict) and entries, "Missing approved templates")
+    for template, record in entries.items():
+        slug(template)
+        source = record["repository"]
+        if source is not None or template != "container":
+            slug(source)
+        if template == "container":
+            fields(record, "repository", "profiles")
+            profiles = record["profiles"]
+            require(
+                isinstance(profiles, list)
+                and profiles
+                and all(slug(profile) for profile in profiles)
+                and len(set(profiles)) == len(profiles),
+                "Choose distinct container profiles",
+            )
+        else:
+            fields(record, "repository", "type")
+            profiles = [slug(record["type"])]
+        for profile in profiles:
+            scaffold(Request("example", "starter-check", template, "team", source, profile))

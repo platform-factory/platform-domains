@@ -18,8 +18,8 @@ Follow [the registry prerequisites](../WORKER.md#prepare-a-sandbox) for branch p
 
 | Operation | Requested installation permissions |
 |---|---|
-| Verify a merged PR | Contents read and Pull requests read on `platform-domains`, plus organisation Members read |
-| Apply an approved request | Contents write, Administration write, Pull requests read and organisation Members read across the installation’s authorised repositories |
+| Verify a merged PR | Contents, Checks and Pull requests read on `platform-domains`, plus organisation Members read |
+| Apply an approved request | Contents write, Administration write, Checks read, Pull requests read and organisation Members read across the installation’s authorised repositories |
 
 Apply needs access to a repository that does not exist when the token is issued, so it does not narrow the repository list. With an all-repositories installation these are powerful permissions. Restrict who can run this program and protect the App key accordingly. See GitHub’s [installation token scope](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app), [template generation](https://docs.github.com/en/rest/repos/repos#create-a-repository-using-a-template) and [team grant](https://docs.github.com/en/rest/teams/teams#add-or-update-team-repository-permissions) documentation.
 
@@ -40,6 +40,9 @@ org: example-org
 orgId: 101
 appId: 202
 installationId: 303
+contributions:
+  memberTeam: enterprise-members
+  restrictedRepositories: [example-restricted]
 ```
 
 The runner signs a short-lived [App JWT](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-json-web-token-jwt-for-a-github-app), checks that GitHub returns the pinned organisation, App and active installation, and exchanges it for one installation token. It exposes the token to the existing worker in the same process only during the call. It clears the variable and requests revocation on exit. If revocation is unconfirmed or the process was killed, check the App activity and token expiry. Never enable shell tracing or dump the process environment.

@@ -1,27 +1,45 @@
 """Approval policy and durable binding. Providers own every external write."""
 
-from pathlib import Path
+import re
 import sqlite3
 import subprocess
+from datetime import datetime
+from pathlib import Path
 
 from .model import require, scaffold
 
 
+def _timestamp(value):
+    require(isinstance(value, str), "Missing review time")
+    moment = datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
+    require(moment.isoformat() + "Z" == value, "Noncanonical review time")
+    return moment
+
+
 def approve(pr, reviews, request, member):
-    require(pr["merged"] and pr["base"]["ref"] == "main", "Expected a merged request into main")
+    require(
+        pr["merged"] is True and pr["base"]["ref"] == "main"
+        and re.fullmatch("[a-f0-9]{40}", pr["head"]["sha"]),
+        "Expected a merged request into main with an exact head",
+    )
+    author = pr["user"]["id"]
+    require(type(author) is int and author > 0, "Unknown request author")
+    merged = _timestamp(pr["merged_at"])
     latest = {}
     for review in reviews:  # GitHub returns reviews in chronological order.
         if review["state"] in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
-            latest[review["user"]["id"]] = review
+            identity = review["user"]["id"]
+            require(type(identity) is int and identity > 0, "Unknown reviewer")
+            latest[identity] = review
     for user_id, review in latest.items():
         user = review["user"]
         if (
-            user_id != pr["user"]["id"]
+            user_id != author
             and user["type"] == "User"
             and review["state"] == "APPROVED"
             and review["commit_id"] == pr["head"]["sha"]
-            and review["submitted_at"] <= pr["merged_at"]
-            and member(request.team, user["login"])
+            and _timestamp(review["submitted_at"]) <= merged
+            and member(request.team, user["login"]) is True
         ):
             return user["login"]
     raise ValueError(f"Missing independent approval by {request.team} on the final revision")
@@ -72,13 +90,13 @@ def reconcile(provider, state, req, revision):
             require(provider.lookup(req) == repo_id, "Repository identity changed during setup")
             db.execute("UPDATE bindings SET ready=1 WHERE target=?", (target,))
         db.commit()
-        return dict(
-            status="unchanged" if ready else "provisioned",
-            binding=req.path,
-            owner_id=provider.owner_id,
-            repository_id=repo_id,
-            revision=revision,
-        )
+        return {
+            "status": "unchanged" if ready else "provisioned",
+            "binding": req.path,
+            "owner_id": provider.owner_id,
+            "repository_id": repo_id,
+            "revision": revision,
+        }
     finally:
         db.close()
 
@@ -88,8 +106,10 @@ class Local:
 
     owner_id = 1
 
-    def __init__(self, directory):
+    def __init__(self, directory, *, organization="platform-factory", git_env=None):
         self.directory = Path(directory)
+        self.organization = organization
+        self.git_env = git_env
 
     def lookup(self, req):
         path = self.directory / req.name
@@ -103,32 +123,32 @@ class Local:
         return int(identity.read_text())
 
     def preflight(self, req):
-        scaffold(req)
+        scaffold(req, organization=self.organization)
 
     def create(self, req):
         import secrets
 
         path = self.directory / req.name
         path.mkdir()
-        git(path, "init", "-q", "-b", "main")
+        git(path, "init", "-q", "-b", "main", env=self.git_env)
         repo_id = secrets.randbelow(2**52) + 1
         (path / ".git" / "demo-id").write_text(str(repo_id))
         return repo_id
 
     def configure(self, req, repo_id):
         root = self.directory / req.name
-        for name, body in scaffold(req).items():
+        for name, body in scaffold(req, organization=self.organization).items():
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             if path.exists():
                 require(path.read_text() == body, "Starter changed during setup")
             else:
                 path.write_text(body)
-        git(root, "add", "--all")
-        git(root, "commit", "-qm", "Initialise approved workload")
+        git(root, "add", "--all", env=self.git_env)
+        git(root, "commit", "-qm", "Initialise approved workload", env=self.git_env)
 
 
-def git(path, *args):
+def git(path, *args, env=None):
     return subprocess.check_output(
         [
             "git",
@@ -145,4 +165,5 @@ def git(path, *args):
             *args,
         ],
         text=True,
+        env=env,
     ).strip()
