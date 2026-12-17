@@ -45,7 +45,7 @@ enrollment or infrastructure change is made by this rehearsal.
 
 ## Bring application source
 
-Select the workload’s behaviour with `--profile`. Your team owns its source, dependency choices and tests. The managed path requires the approved central build workflow. The local trial creates a new repository for the workload and its release files. The worker refuses to adopt a pre-existing repository. Running the registration CLI requires Python and Git. The [build matrix](registry/build-v1.json) currently supports .NET 10 HTTP and Python 3.13 for all profiles.
+Select the workload’s behaviour with `--profile`. Your team owns its source, dependency choices and tests. The local trial creates a new repository for the workload and its release files. The worker refuses to adopt a pre-existing repository. Running the registration CLI requires Python and Git. The [build matrix](registry/build-v1.json) accepts .NET 10 HTTP and Python 3.13 for all profiles.
 
 | Profile | What the team supplies |
 |---|---|
@@ -94,7 +94,7 @@ The [Orders record](domains/orders/domain.yaml) uses `ownerGroup: orders-enginee
 
 ## What gets created
 
-For a container, the [starter](templates/container/) records the approved name, domain and profile. Its three overlays render no Kubernetes objects. Select `build.language` and a quoted `build.version` in the root workload.yaml. Run `./pf validate-build ../YOUR-REPOSITORY/workload.yaml` to check its shape. Only the central builder can produce a managed candidate, using its own recipe. Use the [candidate generator and reviewer](https://github.com/platform-factory/platform-config/tree/main/fleet/containers) to prepare one environment and check it against the reviewed registration and digest. Verify the bound numeric repository ID before requesting a release. The pilot publisher only builds Hello World.
+For a container, the [starter](templates/container/) records the approved name, domain and profile. Its three overlays render no Kubernetes objects. Select `build.language` and a quoted `build.version` in the root workload.yaml. Run `./pf validate-build ../YOUR-REPOSITORY/workload.yaml` to check its shape. Use the [candidate generator and reviewer](https://github.com/platform-factory/platform-config/tree/main/fleet/containers) to prepare one environment and check it against the reviewed registration and digest. Verify the bound numeric repository ID before requesting a release. The pilot publisher only builds Hello World.
 
 The optional [.NET starter](templates/dotnet-webapi/) contains an HTTP API, a health endpoint, a non-root chiseled runtime image definition, CI smoke checks, agent instructions and Kustomize overlays. All three overlays start at zero replicas with an unpublished image. The controller path is described in the [worker runbook](WORKER.md).
 
@@ -107,7 +107,7 @@ against reviewed sibling checkouts with `python3 -B check_templates.py`. Upgrade
 worker, protected catalogue and starter copies together. Repeat the parity check at
 the reviewed pins before reopening registration. Existing repositories must add
 their own reviewed build declaration. Keep the original release pair selected
-until a replacement is signed and verified. Revert worker and templates together
+until a replacement is verified. Revert worker and templates together
 if parity or independent review fails.
 
 ## Check changes
