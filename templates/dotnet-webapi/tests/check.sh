@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-for target in dev staging prod; do
-  manifest=$(kubectl kustomize "k8s/$target")
-  if ! grep -q '^  replicas: 0$' <<< "$manifest"; then
-    image=$(awk 'NF >= 2 && $(NF-1) == "image:" { print $NF }' <<< "$manifest")
-    if [[ "$image" == registry.invalid/* || ! "$image" =~ ^[^[:space:]]+@sha256:[a-f0-9]{64}$ ]]; then
-      echo "k8s/$target needs an image digest before activation" >&2
-      exit 1
+# The starter has blanks that registration fills, and the chart refuses them.
+if grep -q '^name: "__' k8s/dev/Chart.yaml; then
+  echo "k8s/ still has blanks for registration to fill. platform-domains checks this starter."
+else
+  for target in dev staging prod; do
+    helm dependency build "k8s/$target"
+    manifest=$(helm template check "k8s/$target")
+    # Nothing is rendered until the first release.
+    if [[ -n "$manifest" ]]; then
+      image=$(awk 'NF >= 2 && $(NF-1) == "image:" { print $NF }' <<< "$manifest")
+      if [[ "$image" == registry.invalid/* || ! "$image" =~ ^[^[:space:]]+(@sha256:[a-f0-9]{64}|:[a-f0-9]{12}-[0-9]{8}T[0-9]{6}Z)$ ]]; then
+        echo "k8s/$target needs a published image with a release tag or digest before activation" >&2
+        exit 1
+      fi
     fi
-  fi
-done
+  done
+fi
 
 image=$(docker build --quiet .)
 container=$(docker run --detach --read-only --publish 127.0.0.1::8080 "$image")

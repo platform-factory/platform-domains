@@ -3,3 +3,6 @@
 .env
 .env.*
 *.user
+# Helm makes these from Chart.yaml. Do not commit them.
+k8s/*/charts/
+k8s/*/Chart.lock

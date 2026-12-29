@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from registry import cli, model, provision, worker
+from tests import starter
 
 ARGS = ("orders", "hello-world", "dotnet-webapi")
 
@@ -38,19 +39,38 @@ class RegistrationTests(unittest.TestCase):
             model.propose(self.root, *ARGS)
 
     def test_generated_workload_satisfies_domain_quota(self):
-        files = model.scaffold(self.req)
-        deployment = model.parse(files["k8s/base/deployment.yaml"])
-        container, = deployment["spec"]["template"]["spec"]["containers"]
-        self.assertEqual(
-            container["resources"],
-            {
-                "requests": {"cpu": "50m", "memory": "96Mi"},
-                "limits": {"cpu": "250m", "memory": "256Mi"},
-            },
-        )
-        for target in ("dev", "staging", "prod"):
-            overlay = model.parse(files[f"k8s/{target}/kustomization.yaml"])
-            self.assertEqual(overlay["replicas"], [{"name": self.req.name, "count": 0}])
+        starter.check(self, model.scaffold(self.req), self.req.name, "http")
+
+    def test_unfilled_placeholder_is_refused(self):
+        folder = self.root / "templates" / "container"
+        folder.mkdir(parents=True)
+        (folder / "workload.yaml").write_text("name: __WORKLOAD__\n")
+        req = model.Request("orders", "api", "container", "team", None, "http")
+        for stray in (
+            "__UNKNOWN__",
+            "__PROFILE_SETTINGS__",
+            "    __PROFILE_SETTINGS_2__",
+            "name: __WORKLOD__",
+        ):
+            (folder / "values.yaml").write_text(stray + "\n")
+            with self.subTest(stray=stray), self.assertRaisesRegex(ValueError, "Unfilled"):
+                model.scaffold(req, self.root)
+
+    def test_filling_never_edits_workflows_or_checks(self):
+        # The worker's GitHub token cannot write workflow files.
+        for template, profile in [
+            ("dotnet-webapi", None),
+            *(("container", p) for p in cli.PROFILES),
+        ]:
+            req, _ = model.propose(
+                self.root, "orders", "api", template, write=False, profile=profile
+            )
+            raw, filled = model.scaffold(req, render=False), model.scaffold(req)
+            checked = [p for p in raw if p.startswith((".github/workflows/", "tests/"))]
+            self.assertIn(".github/workflows/ci.yaml", checked)
+            for path in checked:
+                with self.subTest(template=template, profile=req.profile, path=path):
+                    self.assertEqual(filled[path], raw[path])
 
     def test_forbidden_input(self):
         for values in [
@@ -167,9 +187,8 @@ class RegistrationTests(unittest.TestCase):
         self.assertEqual(workload["domain"], "orders")
         self.assertEqual(workload["dependencies"], [])
         for name in model.scaffold(self.req):
-            contents = (repo / name).read_text()
-            self.assertNotIn("__WORKLOAD__", contents)
-            self.assertNotIn("__DOMAIN__", contents)
+            self.assertIsNone(model.PLACEHOLDER.search((repo / name).read_text()), name)
+        starter.check(self, starter.read_tree(repo), repo.name, "http")
         with self.assertRaises(FileExistsError):
             cli.demo(self.root / "trial")
 

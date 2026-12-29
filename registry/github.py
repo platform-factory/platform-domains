@@ -214,6 +214,8 @@ class GitHub:
             self.tree(req.source, "main") == hashes(scaffold(req, render=False)),
             "Remote template differs from trusted starter files",
         )
+        # Refuse a starter that cannot be filled before a repository exists.
+        scaffold(req, organization=self.org)
         self.api(f"/orgs/{self.org}/teams/{req.team}")
         reader = readers(self.contributions, req)
         if reader:

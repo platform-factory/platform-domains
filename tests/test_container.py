@@ -5,9 +5,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import yaml
 from registry import cli, model, provision
 from registry.github import GitHub
+from tests import starter
 
 
 class Containers(unittest.TestCase):
@@ -30,8 +30,7 @@ class Containers(unittest.TestCase):
                 (repo / "server.py").read_bytes(),
                 (model.ROOT / "examples/python-http/server.py").read_bytes(),
             )
-            for env in ("dev", "staging", "prod"):
-                self.assertIsNone(yaml.safe_load((repo / "k8s" / env / "workload.yaml").read_text()))
+            starter.check(self, starter.read_tree(repo), repo.name, "http")
 
     def test_local_examples_cannot_be_registered_as_templates(self):
         for example in ("python", "dotnet"):
@@ -95,13 +94,10 @@ class Containers(unittest.TestCase):
                 self.assertFalse((repo / "server.py").exists())
                 self.assertFalse((repo / "Dockerfile").exists())
                 self.assertFalse((repo / "src").exists())
-                self.assertNotIn("__PROFILE__", (repo / "README.md").read_text())
-                for env in ("dev", "staging", "prod"):
-                    env_dir = repo / "k8s" / env
-                    self.assertIsNone(yaml.safe_load((env_dir / "workload.yaml").read_text()))
-                    self.assertEqual(
-                        model.read(env_dir / "kustomization.yaml")["namespace"], "orders"
-                    )
+                for path in repo.rglob("*"):
+                    if path.is_file() and ".git" not in path.relative_to(repo).parts:
+                        self.assertIsNone(model.PLACEHOLDER.search(path.read_text()), path)
+                starter.check(self, starter.read_tree(repo), name, profile)
 
     def test_request_cannot_approve_an_image_or_change_authority(self):
         catalog, domains, _ = model.inventory(model.EXAMPLE)

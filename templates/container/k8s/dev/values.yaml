@@ -1,0 +1,16 @@
+# Everything __WORKLOAD__ runs with in dev.
+workload:
+  name: "__WORKLOAD__"
+  type: __PROFILE__
+  image:
+    # Change these two first. Nothing runs while the tag is 'unpublished'.
+    # repository: your published image without a tag. Its last part is the workload name.
+    # tag: for http and worker, a release tag such as a1b2c3d4e5f6-20260101T090000Z.
+    # For job and cronjob, replace the whole tag line with digest: sha256:<64 characters>.
+    repository: registry.invalid/__WORKLOAD__
+    tag: unpublished
+  __PROFILE_SETTINGS__
+  # Then check these against what the service really uses.
+  resources:
+    requests: {cpu: 50m, memory: 96Mi}
+    limits: {cpu: 250m, memory: 256Mi}
