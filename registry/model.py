@@ -11,6 +11,18 @@ EXAMPLE = ROOT / "examples/registry"
 API = "platform.thecloudgeek.io/v1alpha1"
 SLUG = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 PATH = re.compile(r"domains/([^/]+)/workloads/([^/]+)\.yaml")
+# Names the clusters refuse for a domain: a platform namespace, a name that would make
+# a service's Argo CD Application look like the platform's, or a folder that
+# platform-apps uses itself. Keep in step with platform-config _helpers.tpl.
+RESERVED = {
+    "platform", "argocd", "default", "environments", "kyverno", "gateways", "monitoring",
+    "observability", "configconnector-operator-system", "cert-manager",
+    "dev", "staging", "prod", "workload", "pf", "edge", "service", "scripts", "tests",
+}  # fmt: skip
+RESERVED_PREFIXES = (
+    "kube-", "gke-", "cnrm-", "istio-", "kgateway-", "platform-",
+    "dev-", "staging-", "prod-", "workload-", "pf-", "edge-", "service-",
+)  # fmt: skip
 PLACEHOLDER = re.compile(r"__[A-Z][A-Z0-9_]*__")
 # What each profile adds to a starter's values.yaml. The chart refuses a missing
 # setting, and one that belongs to another profile.
@@ -78,6 +90,10 @@ def team_for(domain, record, catalog):
     fields(record, "name", "ownerGroup", "environments")
     require(record["name"] == slug(domain), "Domain does not match registration path")
     require(domain not in catalog["retiredDomains"], "Domain has retired")
+    require(
+        len(domain) <= 40 and domain not in RESERVED and not domain.startswith(RESERVED_PREFIXES),
+        "Domain name is reserved by the platform, or longer than 40 characters",
+    )
     group = slug(record["ownerGroup"])
     require(group in catalog["groups"], f"No approved team for {group}")
     envs = record["environments"]
