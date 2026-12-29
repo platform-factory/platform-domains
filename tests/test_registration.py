@@ -106,6 +106,17 @@ class RegistrationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "retired"):
                 model.propose(self.root, *ARGS)
 
+    def test_domain_names_the_clusters_refuse_are_rejected(self):
+        catalog = model.read(model.EXAMPLE / "catalog.yaml")
+        record = model.read(model.EXAMPLE / "domains/orders/domain.yaml")
+        refused = ["service", "service-desk", "dev-tools", "edge-x", "platform-data", "kube-tools"]
+        for domain in [*refused, "scripts", "tests", "argocd", "a" * 41]:
+            with self.subTest(domain=domain), self.assertRaisesRegex(ValueError, "reserved"):
+                model.team_for(domain, dict(record, name=domain), catalog)
+        for domain in ["services", "device", "testing", "edgeworks"]:
+            with self.subTest(domain=domain):
+                model.team_for(domain, dict(record, name=domain), catalog)
+
     def test_membership_and_final_review(self):
         pr = {
             "merged": True,
