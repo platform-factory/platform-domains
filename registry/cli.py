@@ -79,12 +79,12 @@ rules=$(gh api '{rulesets}?includes_parents=false' --jq length) &&
 
 3. In a checkout of platform-apps, write {path} on a new branch:
 
-git fetch origin && git switch -c {service.domain}-{service.name} origin/main &&
+git fetch origin && id=$(gh api repos/{repository} --jq .id) &&
+  git switch -c {service.domain}-{service.name} origin/main &&
   if [ -e {path} ]; then
     echo "Stopped: {path} already exists. Choose another name." >&2; false
   else
-    id=$(gh api repos/{repository} --jq .id) && mkdir -p {service.domain} &&
-      printf '{template}' "$id" > {path}
+    mkdir -p {service.domain} && printf '{template}' "$id" > {path}
   fi
 
 4. Open one pull request there. Its check asks GitHub about steps 1 and 2:
