@@ -35,8 +35,9 @@ jobs:
           fi
           for env in dev staging prod; do
             # Helm ignores any other top-level setting without a warning.
-            if grep -qvE '^(workload:$| |#|$)' "k8s/$env/values.yaml"; then
-              echo "k8s/$env/values.yaml: put every setting under workload:" >&2
+            if ! grep -q '^workload:$' "k8s/$env/values.yaml" ||
+              grep -qvE '^(workload:$| |#|$)' "k8s/$env/values.yaml"; then
+              echo "k8s/$env/values.yaml: start with 'workload:' at the left margin and put every setting under it" >&2
               exit 1
             fi
             helm dependency update "k8s/$env"

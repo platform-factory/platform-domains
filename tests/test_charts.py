@@ -71,7 +71,7 @@ class StarterCharts(unittest.TestCase):
                     self.check_environment(req, repo / "k8s" / env)
 
     def check_environment(self, req, folder):
-        self.helm("dependency", "build", str(folder))
+        self.helm("dependency", "update", str(folder))
         # As delivered, nothing is released, so nothing is rendered.
         self.assertEqual(self.render(req, folder), [])
         delivered = (folder / "values.yaml").read_text()

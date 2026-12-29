@@ -23,8 +23,8 @@ You need [Helm](https://helm.sh/docs/intro/install/) 3.19.4, the version Argo CD
 4. Render it and read the whole output.
 
 ```sh
-helm dependency update k8s/dev
-helm template __WORKLOAD__ k8s/dev --namespace __DOMAIN__
+helm dependency update k8s/dev &&
+  helm template __WORKLOAD__ k8s/dev --namespace __DOMAIN__
 ```
 
 5. Open a pull request. Leave the other environments unreleased until you promote to them. To promote, open a pull request that puts the same image in the next folder. To move to a newer chart, change both version numbers in that folder's `Chart.yaml`, dev first.
@@ -41,10 +41,10 @@ helm template __WORKLOAD__ k8s/dev --namespace __DOMAIN__
 As an optional offline check, [review.py](https://github.com/platform-factory/platform-config/tree/main/fleet/containers) compares the rendered output with what was approved. It needs Python 3.10+ with PyYAML and a trusted sibling checkout of `platform-config`. Set `APPROVED_IMAGE` from the approved registration and an independent build record. Do not take it from the change you are reviewing.
 
 ```sh
-helm dependency update k8s/dev
-helm template __WORKLOAD__ k8s/dev --namespace __DOMAIN__ > rendered.yaml
-python3 ../platform-config/fleet/containers/review.py --kind __PROFILE__ \
-  --namespace __DOMAIN__ --name __WORKLOAD__ --image "$APPROVED_IMAGE" < rendered.yaml
+helm dependency update k8s/dev &&
+  helm template __WORKLOAD__ k8s/dev --namespace __DOMAIN__ > rendered.yaml &&
+  python3 ../platform-config/fleet/containers/review.py --kind __PROFILE__ \
+    --namespace __DOMAIN__ --name __WORKLOAD__ --image "$APPROVED_IMAGE" < rendered.yaml
 ```
 
 The separate fleet change must match the verified repository ID, domain, profile and image path. An `http` or `worker` service with a release tag [follows main](https://github.com/platform-factory/platform-config/tree/main/fleet#follow-main). A `job` or `cronjob` is [released at a pinned digest](https://github.com/platform-factory/platform-config/tree/main/fleet#release-one-workload-at-a-pinned-digest), and that change also names the exact commit. Check the domain’s allowed environments before promotion. The presence of `k8s/prod` grants no access. Review any managed data, secrets or network changes separately.
