@@ -34,6 +34,6 @@ Before enabling an environment, confirm its platform-managed namespace and workl
 3. Render with `helm dependency update k8s/dev`, then `helm template __WORKLOAD__ k8s/dev --namespace __DOMAIN__`. Review the entire output.
 4. Open a pull request.
 
-To promote, open a pull request that puts the same image in the next folder. To move to a newer chart, change both version numbers in that folder's `Chart.yaml`, dev first. The [fleet release](https://github.com/platform-factory/platform-config/tree/main/fleet) selects both the Git revision and image for each environment. The owning team reviews production changes. As an optional offline check, run [review.py](https://github.com/platform-factory/platform-config/tree/main/fleet/containers) on the rendered output.
+To promote, open a pull request that puts the same image in the next folder. To move to a newer chart, change both version numbers in that folder's `Chart.yaml`, dev first. If the service [follows main](https://github.com/platform-factory/platform-config/tree/main/fleet#follow-main), its own folder names the image. If it is pinned by digest, its fleet release must also name the exact commit and image. The owning team reviews production changes. As an optional offline check, run [review.py](https://github.com/platform-factory/platform-config/tree/main/fleet/containers) on the rendered output.
 
 See [resource requests](resources/README.md) for data access. Public routing belongs in `edge-config`.
