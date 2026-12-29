@@ -6,7 +6,12 @@ if grep -q '^name: "__' k8s/dev/Chart.yaml; then
   echo "k8s/ still has blanks for registration to fill. platform-domains checks this starter."
 else
   for target in dev staging prod; do
-    helm dependency build "k8s/$target"
+    # Helm ignores any other top-level setting without a warning.
+    if grep -qvE '^(workload:$| |#|$)' "k8s/$target/values.yaml"; then
+      echo "k8s/$target/values.yaml: put every setting under workload:" >&2
+      exit 1
+    fi
+    helm dependency update "k8s/$target"
     manifest=$(helm template check "k8s/$target")
     # Nothing is rendered until the first release.
     if [[ -n "$manifest" ]]; then

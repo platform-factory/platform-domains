@@ -34,6 +34,11 @@ jobs:
             exit 0
           fi
           for env in dev staging prod; do
-            helm dependency build "k8s/$env"
+            # Helm ignores any other top-level setting without a warning.
+            if grep -qvE '^(workload:$| |#|$)' "k8s/$env/values.yaml"; then
+              echo "k8s/$env/values.yaml: put every setting under workload:" >&2
+              exit 1
+            fi
+            helm dependency update "k8s/$env"
             helm template check "k8s/$env" >/dev/null
           done

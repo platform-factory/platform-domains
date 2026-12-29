@@ -123,6 +123,8 @@ def document(domain, name, template, catalog, profile=None):
         )
     else:
         require(profile is None or profile == starter["type"], "Template profile mismatch")
+        # The workload chart refuses a longer name.
+        require(len(slug(name)) <= 40, "Use a workload name of at most 40 characters")
         profile = starter["type"]
     return {
         "apiVersion": API,

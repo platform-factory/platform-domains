@@ -79,6 +79,8 @@ class RegistrationTests(unittest.TestCase):
             ("orders", "../x", ARGS[2]),
             ("orders", "bad_name", ARGS[2]),
             ("orders", "api", "untrusted"),
+            # The workload chart allows 40 characters.
+            ("orders", "a" * 41, ARGS[2]),
         ]:
             with self.subTest(values=values), self.assertRaises(ValueError):
                 model.propose(self.root, *values)
