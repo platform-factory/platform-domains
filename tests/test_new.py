@@ -1,0 +1,246 @@
+"""./pf new, the commands it prints and the Python example. No credentials or network."""
+
+import contextlib
+import io
+import json
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from registry import cli, model
+from tests import starter
+
+IDENTITY = {
+    "GIT_AUTHOR_NAME": "Sam Developer",
+    "GIT_AUTHOR_EMAIL": "sam@example.invalid",
+    "GIT_COMMITTER_NAME": "Sam Developer",
+    "GIT_COMMITTER_EMAIL": "sam@example.invalid",
+    # Keep the settings and hooks of whoever runs this out of the test.
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+}
+# Stands in for GitHub's command line tool. It knows the two commands of steps 3 and 4.
+GH = """#!/bin/sh
+case "$*" in
+  "api repos/platform-factory/status-api --jq .id") echo 1495124721 ;;
+  "pr create --fill") echo opened ;;
+  *) exit 1 ;;
+esac
+"""
+
+
+def git(repo, *args):
+    return subprocess.check_output(["git", "-C", str(repo), *args], text=True).strip()
+
+
+class New(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix="pf new ")  # A path that needs quotes.
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve() / "platform-domains"
+        shutil.copytree(model.EXAMPLE, self.root)
+        shutil.copytree(model.ROOT / "templates", self.root / "templates")
+        for patcher in (patch.dict(os.environ, IDENTITY), patch.object(cli, "ROOT", self.root)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def pf(self, *args):
+        return cli.run(cli.parser().parse_args(args))
+
+    def test_every_starter_becomes_a_repository(self):
+        for option, value in (
+            ("--template", "dotnet-webapi"),
+            *(("--profile", profile) for profile in cli.PROFILES),
+        ):
+            with self.subTest(starter=value):
+                name = f"sample-{value}"
+                output = self.pf("new", name, "--domain", "orders", option, value)
+                repo = self.root.parent / name
+                self.assertIn(str(repo), output)
+                self.check_repository(repo, option, value)
+
+    def check_repository(self, repo, option, value):
+        template = value if option == "--template" else "container"
+        profile = value if option == "--profile" else "http"
+        source = self.root / "templates" / template
+        listed = set(git(repo, "ls-files").splitlines())
+        self.assertEqual(
+            listed, {p.relative_to(source).as_posix() for p in source.rglob("*") if p.is_file()}
+        )
+        for path in listed:
+            self.assertIsNone(model.PLACEHOLDER.search((repo / path).read_text()), path)
+            self.assertEqual((repo / path).stat().st_mode, (source / path).stat().st_mode, path)
+        starter.check(self, starter.read_tree(repo), repo.name, profile)
+        workload = model.read(repo / "workload.yaml")
+        self.assertEqual(
+            (workload["name"], workload["domain"], workload["runtime"]),
+            (repo.name, "orders", profile),
+        )
+        self.assertEqual(git(repo, "status", "--porcelain"), "")
+        self.assertEqual(git(repo, "branch", "--show-current"), "main")
+        # The commit goes public, so it carries the caller's name.
+        self.assertEqual(git(repo, "log", "--format=%an <%ae>"), "Sam Developer <sam@example.invalid>")
+
+    def test_printed_commands_run_as_they_are(self):
+        output = self.pf("new", "status-api", "--domain", "orders", "--profile", "http")
+        create, protect = [
+            shlex.split(line) for line in output.splitlines() if line.startswith("gh ")
+        ]
+        repo = self.root.parent / "status-api"
+        self.assertEqual(
+            create,
+            ["gh", "repo", "create", "platform-factory/status-api", "--public"]
+            + ["--source", str(repo), "--push"],
+        )
+        self.assertEqual(
+            protect[:5],
+            ["gh", "api", "repos/platform-factory/status-api/rulesets", "--method", "POST"],
+        )
+        self.assertEqual(protect[5:], ["--input", str(cli.RULESET)])
+
+        # Run steps 3 and 4 for real, with a stand-in for GitHub.
+        remote = self.root.parent / "remote"
+        apps = self.root.parent / "platform-apps"
+        subprocess.run(["git", "init", "-q", "-b", "main", str(remote)], check=True)
+        git(remote, "commit", "-q", "--allow-empty", "-m", "Start")
+        subprocess.run(["git", "clone", "-q", str(remote), str(apps)], check=True)
+        gh = self.root.parent / "gh"
+        gh.write_text(GH)
+        gh.chmod(0o755)
+        paragraphs = output.split("\n\n")
+        path = os.pathsep.join([str(gh.parent), os.environ["PATH"]])
+        for step in ("3. ", "4. "):
+            (heading,) = [i for i, text in enumerate(paragraphs) if text.startswith(step)]
+            result = subprocess.run(
+                ["sh", "-c", paragraphs[heading + 1]],
+                cwd=apps,
+                env=os.environ | {"PATH": path},
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(result.stdout.endswith("opened\n"))
+        self.assertEqual(
+            git(remote, "show", "orders-status-api:orders/status-api.yaml"),
+            'repositoryId: "1495124721"\n'
+            "profile: http\n"
+            "environments: [development, staging]",
+        )
+        self.assertEqual(
+            git(remote, "diff", "--name-only", "main", "orders-status-api"),
+            "orders/status-api.yaml",
+        )
+
+    def test_owner_comes_from_the_catalogue(self):
+        path = self.root / "catalog.yaml"
+        path.write_text(path.read_text().replace("platform-factory", "example-org"))
+        output = self.pf("new", "api", "--domain", "orders", "--template", "dotnet-webapi")
+        self.assertEqual(output.count("example-org/api"), 3)  # Steps 1, 2 and 3.
+        self.assertNotIn("platform-factory", output)
+
+    def test_main_takes_changes_only_through_a_pull_request(self):
+        ruleset = json.loads(cli.RULESET.read_text())
+        self.assertEqual(ruleset["enforcement"], "active")
+        rules = {rule["type"]: rule.get("parameters") for rule in ruleset["rules"]}
+        self.assertIn("pull_request", rules)
+        # A required check that no workflow runs would block every pull request.
+        (check,) = rules["required_status_checks"]["required_status_checks"]
+        for template in ("container", "dotnet-webapi"):
+            workflow = model.read(
+                model.ROOT / "templates" / template / ".github/workflows/ci.yaml"
+            )
+            self.assertIn(check["context"], workflow["jobs"])
+
+    def test_a_failure_leaves_nothing_behind(self):
+        target = self.root.parent / "api"
+        with self.assertRaises(ValueError):
+            self.pf("new", "api", "--domain", "payments", "--profile", "http")
+        self.assertFalse(target.exists())
+        # Without a name, Git must stop, not make one up from the computer's.
+        for name in [name for name in IDENTITY if name.endswith(("_NAME", "_EMAIL"))]:
+            del os.environ[name]
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.pf("new", "api", "--domain", "orders", "--profile", "http")
+        self.assertFalse(target.exists())
+
+    def test_an_existing_folder_is_never_touched(self):
+        target = self.root.parent / "elsewhere"
+        target.mkdir()
+        (target / "notes").write_text("mine")
+        with self.assertRaises(FileExistsError):
+            self.pf(
+                "new", "api", "--domain", "orders", "--profile", "http", "--output", str(target)
+            )
+        self.assertEqual([path.name for path in target.iterdir()], ["notes"])
+
+
+class Parser(unittest.TestCase):
+    def refuse(self, *args):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            cli.parser().parse_args(args)
+
+    def test_new(self):
+        args = cli.parser().parse_args(["new", "api", "--domain", "orders", "--profile", "job"])
+        self.assertEqual(
+            vars(args),
+            dict(
+                command="new",
+                name="api",
+                domain="orders",
+                profile="job",
+                template=None,
+                output=None,
+            ),
+        )
+        for wrong in (
+            ["new"],
+            ["new", "api"],
+            ["new", "api", "--domain", "orders"],
+            ["new", "api", "--profile", "http"],
+            ["new", "api", "--domain", "orders", "--profile", "pod"],
+            ["new", "api", "--domain", "orders", "--profile", "http"]
+            + ["--template", "dotnet-webapi"],
+        ):
+            with self.subTest(args=wrong):
+                self.refuse(*wrong)
+
+    def test_the_command_itself(self):
+        """The real ./pf: what it prints, and its exit code."""
+
+        def pf(*args):
+            return subprocess.run(
+                [sys.executable, "-B", str(model.ROOT / "pf"), *args],
+                capture_output=True,
+                text=True,
+                env=os.environ | IDENTITY,
+            )
+
+        catalog, domains = model.inventory(model.ROOT)
+        domain = sorted(domains)[0]
+        with tempfile.TemporaryDirectory() as tmp:
+            args = ("new", "api", "--domain", domain, "--profile", "http")
+            made = pf(*args, "--output", f"{tmp}/api")
+            self.assertEqual((made.returncode, made.stderr), (0, ""))
+            self.assertTrue(made.stdout.startswith("Wrote "))
+            self.assertIn(f"gh repo create {catalog['organization']}/api ", made.stdout)
+            again = pf(*args, "--output", f"{tmp}/api")
+            self.assertEqual((again.returncode, again.stdout), (1, ""))
+            self.assertIn("File exists", json.loads(again.stderr)["error"])
+        valid = pf("validate")
+        self.assertEqual(json.loads(valid.stdout)["status"], "valid")
+
+
+class PythonExample(unittest.TestCase):
+    def test_it_runs_on_its_own(self):
+        output = subprocess.check_output(
+            [sys.executable, "-IB", str(model.ROOT / "examples/python-http/server.py"), "--check"],
+            text=True,
+            timeout=15,
+        )
+        self.assertEqual(json.loads(output), {"/": 200, "/healthz": 200, "/missing": 404})

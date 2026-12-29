@@ -1,51 +1,36 @@
 # platform-domains
 
-Start with a domain such as [Orders](examples/registry/domains/orders/domain.yaml). The domain names its owner and the environments where its workloads may run. [Management](https://github.com/platform-factory/platform-management) reads a pinned copy to provision the environment. This registry also handles requests for a repository per workload.
+Start with a domain such as [Orders](domains/orders/domain.yaml). The file names the team that owns the domain and the environments where its services may run. [Management](https://github.com/platform-factory/platform-management) reads a pinned copy to set up each environment.
 
-Use the top-level `catalog.yaml` and `domains/` for your installation. Replace the sample domain and team map together with the corresponding CODEOWNERS rules. The `registry` check runs `./pf validate` against the active domain and workload records and fills each configured starter profile. Its tests then render every starter with Helm. The demo and its tests read a separate [example registry](examples/registry/) so they still work after Orders is removed. Keep the trusted worker on the independently reviewed installation revision.
+Services are not listed here. Each one has a file in [platform-apps](https://github.com/platform-factory/platform-apps), and a merge there puts it in the clusters. This repository holds the starters that a new service's repository begins with, and `./pf new`, the command that fills one in.
 
-The [local trial](#run-the-local-trial) simulates domain review. The [trusted runner](ops/) checks a merged registration before it can create a private repository and record its numeric ID. The public [Hello World](https://github.com/platform-factory/hello-world) deployment is a separate platform-owned test. It needs no managed data.
+In a fork, replace `organization` and the groups in [catalog.yaml](catalog.yaml), the sample domain and the [CODEOWNERS](.github/CODEOWNERS) rules together. The tests use a separate [example registry](examples/registry/), so they still work after Orders is removed.
 
-## Run the local trial
+## Start a service
 
-Try a working HTTP service using Python 3.10 or newer and Git. Run these commands from the registry root. Installing the pinned dependency may require internet access. The demo itself uses only local Git and a temporary loopback port.
+You need Python 3.10 or newer, and Git with your name and email set. Run this from the top of this repository. Developers and coding agents use the same command.
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
 python3 -m pip install -r requirements.txt
-./pf validate
-./pf demo
+./pf new status-api --domain orders --profile http
 ```
 
-Look for `unapproved: blocked`, `initial.status: provisioned` and `replay: unchanged` in the JSON. The demo simulates an Orders review, creates a fresh local repository and adds a [small Python service](examples/python-http/PYTHON.md) as a separate commit. The registration replay leaves the service intact. The demo checks the greeting and health endpoint (200 each), a missing route (404), then stops the server. Every environment still says `tag: unpublished`, so nothing is released.
+It writes a filled-in starter as a local Git repository beside this one, or in the folder you give with `--output`. It uses no network and no credentials. It then prints four steps, with commands ready to paste:
 
-Run `./pf demo --output /path/to/new-directory` to pick a new location. The JSON includes the path of the generated repository. From there, use `python3 server.py` for interactive testing or `bash check.sh` for the optional local Docker check. To test the HTTP service without installing PyYAML or running Git, use `python3 examples/python-http/server.py --check` in this checkout.
+1. **Create the repository on GitHub.** This needs an organization owner's login, because members cannot create repositories. That stops someone from taking a service's name.
+2. **Protect its `main` branch**, with the same login. The rules are in [service-ruleset.json](registry/service-ruleset.json): every change needs a pull request, and the starter's own check, `verify`, must pass.
+3. **Write the service's file**, on a new branch in a checkout of platform-apps. The command asks GitHub for the repository's numeric ID and puts it in the file.
+4. **Open one pull request in platform-apps with that file.** Its check asks GitHub about steps 1 and 2, so it fails until both are done.
 
-| To try | Command |
-|---|---|
-| Local Python service with simulated registration | `./pf demo` or `./pf demo --example python` |
-| Container repository in Orders with nothing released | `./pf demo --profile http` |
-| .NET starter with nothing released | `./pf demo --example dotnet` |
+Creating a repository gives it nothing. No cluster reads it until the platform-apps file is merged, and nothing runs until the repository names a release. Only Hello World can publish images today, so a second service needs its own way to publish.
 
-## Rehearse another organization
+**The first service in a new domain** also needs platform management to hand that domain to each cluster. Until then its file does nothing, and nothing reports that.
 
-[registry.adoption.register](registry/adoption.py) uses an empty temporary
-directory for a synthetic registry, worker ledger and one local Git repository
-per workload. Supply an organization, numeric owner ID and a list of entries
-with `domain`, `ownerGroup`, `reviewTeam`, `environments`, `name`, `profile`
-and a unique decimal string `repositoryId`. The rehearsal supports the Python
-HTTP and worker profiles. See the [two-team example](tests/test_adoption.py).
+## Choose a starter
 
-Each request goes through final-revision review, provisioning, a separate
-source commit and replay. The handoff contains the pinned registry revision,
-domains and resolved repository bindings. Identities, dates and private host
-observations are synthetic. No GitHub repository, hosted permission, registry
-enrollment or infrastructure change is made by this rehearsal.
-
-## Bring application source
-
-Select the workload’s behaviour with `--profile`. Your team owns its source, dependency choices and tests. The local trial creates a new repository for the workload and its release files. The worker refuses to adopt a pre-existing repository. Running the registration CLI requires Python and Git. The [build matrix](registry/build-v1.json) accepts .NET 10 HTTP and Python 3.13 for all profiles.
+`--profile` picks how the service runs. It uses the [container starter](templates/container/), which holds no application source. Your team brings the source, dependencies and tests.
 
 | Profile | What the team supplies |
 |---|---|
@@ -54,65 +39,29 @@ Select the workload’s behaviour with `--profile`. Your team owns its source, d
 | `job` | A command that exits on completion, with a manual sync for each release |
 | `cronjob` | A command that exits on completion and a schedule. The starter holds a placeholder schedule to change. |
 
-The [container starter](templates/container/) adds no application source. For a working .NET API use `--template dotnet-webapi` instead of `--profile`. Both paths use the same review and repository checks.
+For a working .NET API use `--template dotnet-webapi` instead of `--profile`. The [.NET starter](templates/dotnet-webapi/) contains an HTTP API, a health endpoint, a non-root chiseled runtime image definition, a container check and agent instructions.
 
-**The generic starter is local only in this catalogue.** Platform Factory publishes a [copy of the starter](https://github.com/platform-factory/template-container). Live registration stays disabled until the owner team, independent approval and GitHub App installation are verified. You can preview and simulate all four profiles. The CLI rejects `--pr` for this starter before contacting GitHub. An operator can [configure a trusted template](WORKER.md#prepare-a-sandbox) in a separate installation.
-
-## Request a workload
-
-Developers and coding agents use the same command.
-
-```sh
-./pf workload create status-api --domain orders --profile http --dry-run
-```
-
-The preview writes nothing. Omit `--dry-run` to write just `domains/orders/workloads/status-api.yaml` locally. The file is the entire proposed change.
-
-```yaml
-apiVersion: platform.thecloudgeek.io/v1alpha1
-kind: Workload
-metadata:
-  name: status-api
-spec:
-  domain: orders
-  template: container
-  type: http
-```
-
-For a starter with an enabled GitHub template, such as `--template dotnet-webapi`, use `--pr ORGANISATION` in place of `--dry-run`. This explicitly creates a remote branch, adds only the generated declaration and opens a PR through the signed-in GitHub CLI account. It requires an existing organisation registry, branch access and the configured review team. If you already wrote the file locally, submit that change through your normal Git workflow. A failure partway through a remote submission can leave a branch to inspect.
-
-### How a team gets access
-
-The [Orders record](domains/orders/domain.yaml) uses `ownerGroup: orders-engineering`. The catalogue maps that key to a GitHub team for registration review. The [management settings](https://github.com/platform-factory/platform-management/blob/main/docs/domain-groups.md) can map the same key to an existing Google Group for project and namespace access. An operator verifies the two mappings separately. The local trial grants no real access.
-
-### Who approves
-
-- Platform maintains [catalog.yaml](catalog.yaml), domain registration, the mapping from owning groups to GitHub teams, template sources, and retired names. [CODEOWNERS](.github/CODEOWNERS) illustrates the review paths for Orders.
-- The existing domain team approves registration on the final PR revision. Changes to owners or templates belong in a separate Platform review. The worker reads ownership from before the merge and checks it against the current registry.
-- A request author cannot approve their own registration. A template copy or a manually created repository with a matching name confers no domain access.
-- Workload deployment, shared database grants, public routes and production approval are separate decisions.
+To see a small HTTP service run without a starter, use `python3 examples/python-http/server.py --check`. The [Python example](examples/python-http/PYTHON.md) needs only Python.
 
 ## What gets created
 
 Each starter holds two files for each of `dev`, `staging` and `prod`, under `k8s/`. `values.yaml` holds every setting for that environment. `Chart.yaml` names the version of the `workload` chart it uses. A chart is a template that turns settings into Kubernetes YAML, and this one is in [platform-blueprints](https://github.com/platform-factory/platform-blueprints). The team needs values, not YAML. Every environment starts with `tag: unpublished`, so nothing is rendered until the first release.
 
-To prepare a candidate, build an image, put its path and tag in `k8s/dev/values.yaml` (a digest for `job` and `cronjob`), render it and open a pull request. The [container starter's guide](templates/container/README.md#prepare-a-candidate) gives the steps. [review.py](https://github.com/platform-factory/platform-config/tree/main/fleet/containers) is an optional offline check. Verify the bound numeric repository ID before requesting a release. The pilot publisher only builds Hello World.
+To prepare a candidate, build an image, put its path and tag in `k8s/dev/values.yaml` (a digest for `job` and `cronjob`), render it and open a pull request. The [container starter's guide](templates/container/README.md#prepare-a-candidate) gives the steps.
 
-For a container, select `build.language` and a quoted `build.version` in the root workload.yaml. Run `./pf validate-build ../YOUR-REPOSITORY/workload.yaml` to check its shape.
+For a container, select `build.language` and a quoted `build.version` in the root `workload.yaml`. The [build matrix](registry/build-v1.json) accepts .NET 10 for `http` and Python 3.13 for all profiles. Run `./pf validate-build ../YOUR-REPOSITORY/workload.yaml` to check the file.
 
-The optional [.NET starter](templates/dotnet-webapi/) contains an HTTP API, a health endpoint, a non-root chiseled runtime image definition, CI smoke checks and agent instructions. The controller path is described in the [worker runbook](WORKER.md).
+`pf new` does not create Google Cloud identities, registries or databases, configure telemetry or release anything. See [workload delivery](https://github.com/platform-factory/platform-factory/blob/main/docs/design/workload-delivery.md) for what happens next.
 
-The registration worker stops after repository setup. See [workload delivery](https://github.com/platform-factory/platform-factory/blob/main/docs/design/workload-delivery.md) for what happens after registration. It does not provision Google Cloud identities, registries or databases, register Argo CD applications, configure telemetry or activate a release.
+## Who owns a domain
 
-## Upgrade the starter and worker
+The [Orders record](domains/orders/domain.yaml) uses `ownerGroup: orders-engineering`. The catalogue maps that key to a GitHub team, which `pf new` writes into the new repository's CODEOWNERS file. GitHub ignores a team there until it exists and can write to the repository. The [management settings](https://github.com/platform-factory/platform-management/blob/main/docs/domain-groups.md) can map the same key to an existing Google Group for project and namespace access. An operator verifies the two mappings separately. Nothing here grants access by itself.
 
-Drain pending registrations before changing either template. Compare both templates
-against reviewed sibling checkouts with `python3 -B check_templates.py`. Upgrade the
-worker, protected catalogue and starter copies together. Repeat the parity check at
-the reviewed pins before reopening registration. Existing repositories must add
-their own reviewed build declaration. Keep the original release pair selected
-until a replacement is verified. Revert worker and templates together
-if parity or independent review fails.
+Platform maintains the catalogue, the domains, the starters and retired domain names. Workload deployment, shared database grants, public routes and production approval are separate decisions.
+
+## Change a starter
+
+The two starters are also published, as [template-container](https://github.com/platform-factory/template-container) and [template-dotnet-webapi](https://github.com/platform-factory/template-dotnet-webapi). Change both copies in the same round. With the published ones checked out beside this repository, `python3 -B check_templates.py` compares every file. Existing services keep their files and take a starter's fixes through their own pull requests.
 
 ## Check changes
 
@@ -121,8 +70,10 @@ if parity or independent review fails.
 python3 -m unittest discover -s tests -v
 ```
 
-The [validation workflow](.github/workflows/validate.yml) runs without write permissions. Its PR check also runs `./pf validate --base BASE_COMMIT_SHA` to require a single new registration per workload request. The workflow also runs the [data checks](resources/) and [runner tests](ops/). The [registration tests](tests/) use temporary Git repositories and simulated API responses. The [chart test](tests/test_charts.py) fills every starter for every profile and renders all three environments, as delivered and with a release filled in. It needs [Helm](https://helm.sh/docs/intro/install/) 3.19.4 and network access to download the chart, and is skipped without Helm. `./pf validate` and `./pf demo` need neither. The separate .NET smoke test uses Docker, Helm and curl. The container path has no prescribed application test suite.
+`./pf validate` checks the domains, the catalogue and that every starter can be filled in. It refuses a domain name that the clusters would refuse. The [tests](tests/) run `pf new` for every starter, and the commands it prints with a stand-in for GitHub. The [chart test](tests/test_charts.py) renders all three environments, as delivered and with a release filled in. It needs [Helm](https://helm.sh/docs/intro/install/) 3.19.4 and network access to download the chart, and is skipped without Helm.
+
+The [validation workflow](.github/workflows/validate.yml) runs both without write permissions, and the [data checks](resources/). The separate .NET smoke test uses Docker, Helm and curl. The container path has no prescribed application test suite.
 
 ## Review domain data access
 
-Use the [offline data request checks](resources/) to compare an exclusive database request or a shared resource grant with a trusted registration snapshot. The review reports proposed changes and retained data. It has no provisioning credentials. A reserved project cannot receive data grants. The separate [bucket experiment](resources/PROBE.md) exercises shared access and revocation using disposable identities.
+Use the [offline data request checks](resources/) to compare an exclusive database request or a shared resource grant with a trusted snapshot of the domain's services. The review reports proposed changes and retained data. It has no provisioning credentials. A reserved project cannot receive data grants. The separate [bucket experiment](resources/PROBE.md) exercises shared access and revocation using disposable identities.

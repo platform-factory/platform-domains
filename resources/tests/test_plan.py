@@ -150,5 +150,5 @@ class PlanTests(unittest.TestCase):
         for item in self.registration["existingResources"] + self.request["resources"]:
             if "summary-reader" in item["consumers"]:
                 item["consumers"]["default"] = item["consumers"].pop("summary-reader")
-        with self.assertRaisesRegex(ValueError, "dedicated Kubernetes"):
+        with self.assertRaisesRegex(ValueError, "not default"):
             self.render()

@@ -31,7 +31,7 @@ def target(registration):
         "workloads",
         "existingResources",
     )
-    catalog, domains, _ = inventory(ROOT)
+    catalog, domains = inventory(ROOT)
     domain = slug(registration["domain"])
     require(domain in domains and domain != "platform", "Unknown or reserved domain")
     record = domains[domain]
@@ -55,7 +55,7 @@ def target(registration):
         fields(item, "apiVersion", "kind", "metadata", "spec")
         fields(item["metadata"], "name")
         name = slug(item["metadata"]["name"])
-        validate(f"domains/{domain}/workloads/{name}.yaml", item, record, catalog)
+        validate(domain, name, item, record, catalog)
         require(name != domain and name not in names, "Ambiguous workload registration")
         names.add(name)
     source = slug(registration["sourceWorkload"])

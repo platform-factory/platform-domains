@@ -1,4 +1,4 @@
-"""Declarative registration format. No network or credentials needed."""
+"""Domains, service names and the starters. No network or credentials needed."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,7 +10,6 @@ ROOT = Path(__file__).resolve().parent.parent
 EXAMPLE = ROOT / "examples/registry"
 API = "platform.thecloudgeek.io/v1alpha1"
 SLUG = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
-PATH = re.compile(r"domains/([^/]+)/workloads/([^/]+)\.yaml")
 # Names the clusters refuse for a domain: a platform namespace, a name that would make
 # a service's Argo CD Application look like the platform's, or a folder that
 # platform-apps uses itself. Keep in step with platform-config _helpers.tpl.
@@ -113,70 +112,60 @@ class Request:
     name: str
     template: str
     team: str
-    source: str | None
     profile: str
-
-    @property
-    def path(self):
-        return f"domains/{self.domain}/workloads/{self.name}.yaml"
+    organization: str
+    environments: tuple
 
 
 def document(domain, name, template, catalog, profile=None):
     require(slug(template) in catalog["templates"], "Unapproved template")
+    # platform-apps refuses the same names. Argo CD uses <domain>-<service> as a Helm
+    # release name, which stops at 53 characters.
+    require(
+        len(slug(name)) <= 40
+        and name not in (slug(domain), "default")
+        and len(f"{domain}-{name}") <= 53,
+        "Use at most 40 characters for a service, 53 for <domain>-<service>, "
+        "and not default or the domain's own name",
+    )
     starter = catalog["templates"][template]
     if "profiles" in starter:
         require(
             isinstance(profile, str) and profile in starter["profiles"],
             "Choose an approved container profile",
         )
-        require(
-            name != domain
-            and name != "default"
-            and len(slug(name)) <= 40
-            and len(slug(domain)) <= 40
-            and len(f"{domain}-{name}") <= 63,
-            "Name or domain is incompatible with fleet placement",
-        )
     else:
         require(profile is None or profile == starter["type"], "Template profile mismatch")
-        # The workload chart refuses a longer name.
-        require(len(slug(name)) <= 40, "Use a workload name of at most 40 characters")
         profile = starter["type"]
     return {
         "apiVersion": API,
         "kind": "Workload",
-        "metadata": {"name": slug(name)},
+        "metadata": {"name": name},
         "spec": {
-            "domain": slug(domain),
+            "domain": domain,
             "template": template,
             "type": profile,
         },
     }
 
 
-def validate(path, obj, domain_record, catalog):
-    match = PATH.fullmatch(path)
-    require(match, f"Invalid registration path {path}")
-    domain, name = match.groups()
+def validate(domain, name, obj, domain_record, catalog):
     team = team_for(domain, domain_record, catalog)
     fields(obj, "apiVersion", "kind", "metadata", "spec")
     fields(obj["spec"], "domain", "template", "type")
     template = obj["spec"]["template"]
     require(
         obj == document(domain, name, template, catalog, obj["spec"]["type"]),
-        "Registration does not match its filename, domain or approved template",
+        "Workload does not match its name, domain or approved template",
     )
-    require(name not in catalog["retiredWorkloads"], "Workload name is retired")
-    source = catalog["templates"][template]["repository"]
-    if source is not None or template != "container":
-        source = slug(source)
     return Request(
         domain,
         name,
         template,
         team,
-        source,
         obj["spec"]["type"],
+        slug(catalog["organization"]),
+        tuple(domain_record["environments"]),
     )
 
 
@@ -186,40 +175,31 @@ def inventory(root):
     require(
         directory.is_dir() and not directory.is_symlink(), "Missing or unsafe domains directory"
     )
-    names = set()
     domains = {}
     for folder in sorted(directory.iterdir()):
         require(folder.is_dir() and not folder.is_symlink(), f"Invalid directory {folder}")
         domain = slug(folder.name)
         record = read(folder / "domain.yaml")
         team_for(domain, record, catalog)
+        # Nothing reads this folder any more. A file added here would do nothing, silently.
+        require(
+            not (folder / "workloads").exists(),
+            f"domains/{domain}/workloads: services are listed in platform-apps",
+        )
         domains[domain] = record
-        registrations = folder / "workloads"
-        require(not registrations.is_symlink(), f"Unexpected link {registrations}")
-        if registrations.exists():
-            for path in sorted(registrations.iterdir()):
-                req = validate(path.relative_to(root).as_posix(), read(path), record, catalog)
-                require(req.name not in names, f"Duplicate workload {req.name}")
-                names.add(req.name)
-    return catalog, domains, names
+    return catalog, domains
 
 
-def propose(root, domain, name, template, write=True, *, profile=None):
-    catalog, domains, names = inventory(root)
+def request(root, domain, name, template, profile=None):
+    """What a new service would be, checked against the domain and the starters."""
+    catalog, domains = inventory(root)
     require(slug(domain) in domains, f"Unknown domain {domain}")
-    require(name not in names, f"Already registered: {name}")
     obj = document(domain, name, template, catalog, profile)
-    req = validate(f"domains/{domain}/workloads/{name}.yaml", obj, domains[domain], catalog)
-    body = yaml.safe_dump(obj, sort_keys=False)
-    if write:
-        path = root / req.path
-        path.parent.mkdir(exist_ok=True)
-        with path.open("x", encoding="utf-8") as f:
-            f.write(body)
-    return req, body
+    return validate(domain, name, obj, domains[domain], catalog)
 
 
-def scaffold(req, root=ROOT, render=True, *, organization="platform-factory"):
+def scaffold(req, root=ROOT):
+    """The starter's files with every blank filled, as {path: text}."""
     folder = root / "templates" / req.template
     require(folder.is_dir() and not folder.is_symlink(), "Missing trusted template")
     files = {}
@@ -228,47 +208,41 @@ def scaffold(req, root=ROOT, render=True, *, organization="platform-factory"):
         if path.is_file():
             body = path.read_text(encoding="utf-8")
             name = path.relative_to(folder).as_posix()
-            if render:
-                settings = PROFILE_SETTINGS.get(req.profile)
-                if settings:
-                    block = "".join(f"  {line}\n" for line in settings)
-                    # A whole line only, so a wrongly indented blank is refused below.
-                    body = body.replace("\n  __PROFILE_SETTINGS__\n", "\n" + block)
-                body = (
-                    body.replace("__WORKLOAD__", req.name)
-                    .replace("__DOMAIN__", req.domain)
-                    .replace("__PROFILE__", req.profile)
-                )
-                # A blank nobody filled must not reach a created repository.
-                require(
-                    not PLACEHOLDER.search(body),
-                    f"Unfilled placeholder in {req.template}/{name} for {req.profile}",
-                )
+            settings = PROFILE_SETTINGS.get(req.profile)
+            if settings:
+                block = "".join(f"  {line}\n" for line in settings)
+                # A whole line only, so a wrongly indented blank is refused below.
+                body = body.replace("\n  __PROFILE_SETTINGS__\n", "\n" + block)
+            body = (
+                body.replace("__WORKLOAD__", req.name)
+                .replace("__DOMAIN__", req.domain)
+                .replace("__PROFILE__", req.profile)
+            )
+            # A blank nobody filled must not reach a new repository.
+            require(
+                not PLACEHOLDER.search(body),
+                f"Unfilled placeholder in {req.template}/{name} for {req.profile}",
+            )
             files[name] = body
     require("workload.yaml" in files, "Incomplete template")
-    if render:
-        if ".github/CODEOWNERS" in files:
-            org = slug(organization)
-            files[".github/CODEOWNERS"] = (
-                f"* @{org}/{slug(req.team)}\n/.github/ @{org}/platform\n"
-            )
-        from .build import validate as validate_build
+    if ".github/CODEOWNERS" in files:
+        org = req.organization
+        files[".github/CODEOWNERS"] = f"* @{org}/{slug(req.team)}\n/.github/ @{org}/platform\n"
+    from .build import validate as validate_build
 
-        validate_build(parse(files["workload.yaml"]), req)
+    validate_build(parse(files["workload.yaml"]), req)
     return files
 
 
 def check_starters(catalog):
-    """Render every profile in the active catalogue, even before the first request."""
+    """Fill every starter in the catalogue for every profile it offers."""
     entries = catalog["templates"]
     require(isinstance(entries, dict) and entries, "Missing approved templates")
+    organization = slug(catalog["organization"])
     for template, record in entries.items():
         slug(template)
-        source = record["repository"]
-        if source is not None or template != "container":
-            slug(source)
         if template == "container":
-            fields(record, "repository", "profiles")
+            fields(record, "profiles")
             profiles = record["profiles"]
             require(
                 isinstance(profiles, list)
@@ -278,7 +252,9 @@ def check_starters(catalog):
                 "Choose distinct container profiles",
             )
         else:
-            fields(record, "repository", "type")
+            fields(record, "type")
             profiles = [slug(record["type"])]
         for profile in profiles:
-            scaffold(Request("example", "starter-check", template, "team", source, profile))
+            scaffold(
+                Request("example", "starter-check", template, "team", profile, organization, ())
+            )

@@ -1,4 +1,4 @@
-# Synthetic workload registrations. No domain grants or registrations are created.
+# Synthetic workload records. No domain grants or services are created.
 domain: orders
 environment: development
 projectPrefix: sample

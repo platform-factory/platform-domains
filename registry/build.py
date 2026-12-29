@@ -1,4 +1,4 @@
-"""Version 1 of the build declaration. Registration still owns deployment scope."""
+"""Version 1 of the build declaration. platform-apps decides where a service runs."""
 
 import json
 from pathlib import Path
@@ -19,7 +19,7 @@ def validate(workload, request=None):
         require(
             (workload["name"], workload["domain"], workload["runtime"])
             == (request.name, request.domain, request.profile),
-            "Build declaration differs from the approved registration",
+            "Build declaration differs from the service it was made for",
         )
     build = workload["build"]
     fields(build, "language", "version")
