@@ -13,7 +13,7 @@ curl -fsS http://127.0.0.1:8080/healthz
 
 ## Build
 
-The [Dockerfile](Dockerfile) builds the image. [workload.yaml](workload.yaml) records the language and version. This starter has no publishing step yet. [Hello World](https://github.com/platform-factory/hello-world) shows one.
+The [Dockerfile](Dockerfile) builds the image. [workload.yaml](workload.yaml) records the language and version. The clusters accept a container in any language and never read that file. `./pf validate-build` in platform-domains is an optional check of it, and knows only .NET 10 and Python 3.13. This starter has no publishing step yet. [Hello World](https://github.com/platform-factory/hello-world) shows one.
 
 ## Verify the container
 
