@@ -45,8 +45,12 @@ def new(name, domain, template, profile=None, output=None):
 
 
 def next_steps(service, folder):
-    """The commands that put the new repository on GitHub and register it."""
+    """The commands that put the new repository on GitHub and register it.
+
+    People paste each step by itself, so each one refuses to touch a service that exists.
+    """
     repository = f"{service.organization}/{service.name}"
+    rulesets = f"repos/{repository}/rulesets"
     path = f"{service.domain}/{service.name}.yaml"
     # printf puts the ID in place of %s, and turns each \n into a new line.
     template = (
@@ -62,15 +66,26 @@ Nothing is on GitHub yet. Steps 1 and 2 need an organization owner's login.
 
 gh repo create {repository} --public --source {shlex.quote(str(folder))} --push
 
+If the name is taken, stop here and choose another. The next steps are only for a repository you just created.
+
 2. Protect its main branch, so that every change needs a pull request:
 
-gh api repos/{repository}/rulesets --method POST --input {shlex.quote(str(RULESET))}
+rules=$(gh api '{rulesets}?includes_parents=false' --jq length) &&
+  if [ "$rules" = 0 ]; then
+    gh api {rulesets} --method POST --input {shlex.quote(str(RULESET))}
+  else
+    echo "Stopped: {repository} already has a ruleset. Go on only if you added it." >&2; false
+  fi
 
 3. In a checkout of platform-apps, write {path} on a new branch:
 
 git fetch origin && git switch -c {service.domain}-{service.name} origin/main &&
-  id=$(gh api repos/{repository} --jq .id) && mkdir -p {service.domain} &&
-  printf '{template}' "$id" > {path}
+  if [ -e {path} ]; then
+    echo "Stopped: {path} already exists. Choose another name." >&2; false
+  else
+    id=$(gh api repos/{repository} --jq .id) && mkdir -p {service.domain} &&
+      printf '{template}' "$id" > {path}
+  fi
 
 4. Open one pull request there. Its check asks GitHub about steps 1 and 2:
 

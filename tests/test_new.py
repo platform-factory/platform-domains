@@ -25,9 +25,13 @@ IDENTITY = {
     "GIT_CONFIG_GLOBAL": os.devnull,
     "GIT_CONFIG_NOSYSTEM": "1",
 }
-# Stands in for GitHub's command line tool. It knows the two commands of steps 3 and 4.
+# Stands in for GitHub's command line tool. It knows the commands of steps 2, 3 and 4.
 GH = """#!/bin/sh
 case "$*" in
+  "api repos/platform-factory/status-api/rulesets?includes_parents=false --jq length")
+    test -n "$RULESETS" && echo "$RULESETS" ;;
+  "api repos/platform-factory/status-api/rulesets --method POST --input $RULESET")
+    echo added ;;
   "api repos/platform-factory/status-api --jq .id") echo 1495124721 ;;
   "pr create --fill") echo opened ;;
   *) exit 1 ;;
@@ -87,9 +91,39 @@ class New(unittest.TestCase):
         # The commit goes public, so it carries the caller's name.
         self.assertEqual(git(repo, "log", "--format=%an <%ae>"), "Sam Developer <sam@example.invalid>")
 
-    def test_printed_commands_run_as_they_are(self):
+    def print_steps(self):
+        """Run pf new, and set up a checkout of platform-apps and a stand-in for GitHub."""
         output = self.pf("new", "status-api", "--domain", "orders", "--profile", "http")
-        create, protect = [
+        self.remote = self.root.parent / "remote"
+        self.apps = self.root.parent / "platform-apps"
+        subprocess.run(["git", "init", "-q", "-b", "main", str(self.remote)], check=True)
+        git(self.remote, "commit", "-q", "--allow-empty", "-m", "Start")
+        subprocess.run(["git", "clone", "-q", str(self.remote), str(self.apps)], check=True)
+        gh = self.root.parent / "gh"
+        gh.write_text(GH)
+        gh.chmod(0o755)
+        return output
+
+    def run_step(self, output, number, rulesets="0"):
+        """Paste one printed step, by itself, into a shell in platform-apps."""
+        paragraphs = output.split("\n\n")
+        (heading,) = [i for i, text in enumerate(paragraphs) if text.startswith(f"{number}. ")]
+        return subprocess.run(
+            ["sh", "-c", paragraphs[heading + 1]],
+            cwd=self.apps,
+            env=os.environ
+            | {
+                "PATH": os.pathsep.join([str(self.root.parent), os.environ["PATH"]]),
+                "RULESET": str(cli.RULESET),
+                "RULESETS": rulesets,
+            },
+            capture_output=True,
+            text=True,
+        )
+
+    def test_printed_commands_run_as_they_are(self):
+        output = self.print_steps()
+        (create,) = [
             shlex.split(line) for line in output.splitlines() if line.startswith("gh ")
         ]
         repo = self.root.parent / "status-api"
@@ -98,50 +132,57 @@ class New(unittest.TestCase):
             ["gh", "repo", "create", "platform-factory/status-api", "--public"]
             + ["--source", str(repo), "--push"],
         )
-        self.assertEqual(
-            protect[:5],
-            ["gh", "api", "repos/platform-factory/status-api/rulesets", "--method", "POST"],
-        )
-        self.assertEqual(protect[5:], ["--input", str(cli.RULESET)])
+        self.assertIn("If the name is taken, stop here and choose another.", output)
 
-        # Run steps 3 and 4 for real, with a stand-in for GitHub.
-        remote = self.root.parent / "remote"
-        apps = self.root.parent / "platform-apps"
-        subprocess.run(["git", "init", "-q", "-b", "main", str(remote)], check=True)
-        git(remote, "commit", "-q", "--allow-empty", "-m", "Start")
-        subprocess.run(["git", "clone", "-q", str(remote), str(apps)], check=True)
-        gh = self.root.parent / "gh"
-        gh.write_text(GH)
-        gh.chmod(0o755)
-        paragraphs = output.split("\n\n")
-        path = os.pathsep.join([str(gh.parent), os.environ["PATH"]])
-        for step in ("3. ", "4. "):
-            (heading,) = [i for i, text in enumerate(paragraphs) if text.startswith(step)]
-            result = subprocess.run(
-                ["sh", "-c", paragraphs[heading + 1]],
-                cwd=apps,
-                env=os.environ | {"PATH": path},
-                capture_output=True,
-                text=True,
-            )
+        # Run the other steps for real, with a stand-in for GitHub.
+        for step, last in ((2, "added\n"), (3, ""), (4, "opened\n")):
+            result = self.run_step(output, step)
             self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(result.stdout.endswith("opened\n"))
+            self.assertTrue(result.stdout.endswith(last), result.stdout)
         self.assertEqual(
-            git(remote, "show", "orders-status-api:orders/status-api.yaml"),
+            git(self.remote, "show", "orders-status-api:orders/status-api.yaml"),
             'repositoryId: "1495124721"\n'
             "profile: http\n"
             "environments: [development, staging]",
         )
         self.assertEqual(
-            git(remote, "diff", "--name-only", "main", "orders-status-api"),
+            git(self.remote, "diff", "--name-only", "main", "orders-status-api"),
             "orders/status-api.yaml",
         )
+
+    def test_step_2_adds_no_second_ruleset(self):
+        output = self.print_steps()
+        result = self.run_step(output, 2, rulesets="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("added", result.stdout)
+        self.assertIn("already has a ruleset", result.stderr)
+        # No answer from GitHub is not the same as no rulesets.
+        result = self.run_step(output, 2, rulesets="")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("added", result.stdout)
+
+    def test_step_3_never_overwrites_a_service(self):
+        output = self.print_steps()
+        live = self.remote / "orders/status-api.yaml"
+        live.parent.mkdir()
+        live.write_text('repositoryId: "7"\nprofile: http\nenvironments: [production]\n')
+        git(self.remote, "add", "--all")
+        git(self.remote, "commit", "-qm", "Add a live service")
+        result = self.run_step(output, 3)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("orders/status-api.yaml already exists", result.stderr)
+        self.assertEqual((self.apps / "orders/status-api.yaml").read_text(), live.read_text())
+        self.assertEqual(git(self.apps, "status", "--porcelain"), "")
+        # Pasting step 4 anyway sends nothing.
+        self.assertNotEqual(self.run_step(output, 4).returncode, 0)
+        self.assertEqual(git(self.remote, "branch", "--format=%(refname:short)"), "main")
 
     def test_owner_comes_from_the_catalogue(self):
         path = self.root / "catalog.yaml"
         path.write_text(path.read_text().replace("platform-factory", "example-org"))
         output = self.pf("new", "api", "--domain", "orders", "--template", "dotnet-webapi")
-        self.assertEqual(output.count("example-org/api"), 3)  # Steps 1, 2 and 3.
+        self.assertEqual(output.count("repos/example-org/api"), 3)  # Steps 2 and 3.
+        self.assertIn("gh repo create example-org/api ", output)
         self.assertNotIn("platform-factory", output)
 
     def test_main_takes_changes_only_through_a_pull_request(self):
@@ -161,12 +202,6 @@ class New(unittest.TestCase):
         target = self.root.parent / "api"
         with self.assertRaises(ValueError):
             self.pf("new", "api", "--domain", "payments", "--profile", "http")
-        self.assertFalse(target.exists())
-        # Without a name, Git must stop, not make one up from the computer's.
-        for name in [name for name in IDENTITY if name.endswith(("_NAME", "_EMAIL"))]:
-            del os.environ[name]
-        with self.assertRaises(subprocess.CalledProcessError):
-            self.pf("new", "api", "--domain", "orders", "--profile", "http")
         self.assertFalse(target.exists())
 
     def test_an_existing_folder_is_never_touched(self):
@@ -213,12 +248,12 @@ class Parser(unittest.TestCase):
     def test_the_command_itself(self):
         """The real ./pf: what it prints, and its exit code."""
 
-        def pf(*args):
+        def pf(*args, env=os.environ | IDENTITY):
             return subprocess.run(
                 [sys.executable, "-B", str(model.ROOT / "pf"), *args],
                 capture_output=True,
                 text=True,
-                env=os.environ | IDENTITY,
+                env=env,
             )
 
         catalog, domains = model.inventory(model.ROOT)
@@ -232,6 +267,17 @@ class Parser(unittest.TestCase):
             again = pf(*args, "--output", f"{tmp}/api")
             self.assertEqual((again.returncode, again.stdout), (1, ""))
             self.assertIn("File exists", json.loads(again.stderr)["error"])
+            # Without a name, Git must stop and say so, not make one up from the computer's.
+            personal = ("_NAME", "_EMAIL")
+            nobody = {
+                key: value
+                for key, value in (os.environ | IDENTITY).items()
+                if not (key.startswith("GIT_") and key.endswith(personal)) and key != "EMAIL"
+            }
+            refused = pf(*args, "--output", f"{tmp}/unnamed", env=nobody | {"LC_ALL": "C"})
+            self.assertEqual((refused.returncode, refused.stdout), (1, ""))
+            self.assertIn("Please tell me who you are", refused.stderr)
+            self.assertFalse(Path(tmp, "unnamed").exists())
         valid = pf("validate")
         self.assertEqual(json.loads(valid.stdout)["status"], "valid")
 
