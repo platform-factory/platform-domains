@@ -21,19 +21,17 @@ Run `bash tests/check.sh` with Docker, [Helm](https://helm.sh/docs/intro/install
 
 ## How this starter fits into Platform Factory
 
-The [registration worker](https://github.com/platform-factory/platform-domains/blob/main/WORKER.md) checks the template against its trusted copy before creating a workload repository. It fills in the workload and domain names. The [Hello World pilot](https://github.com/platform-factory/hello-world) adds a separate publishing workflow. Registering a repository alone leaves every environment inactive.
+[`./pf new`](https://github.com/platform-factory/platform-domains#start-a-service) in platform-domains writes a repository from this starter and fills in the workload and domain names. The [Hello World pilot](https://github.com/platform-factory/hello-world) adds a separate publishing workflow. The file `__DOMAIN__/__WORKLOAD__.yaml` in [platform-apps](https://github.com/platform-factory/platform-apps) registers the repository and lists the environments it may run in. Registering alone runs nothing. A listed environment starts once its folder here names a release.
 
 ## Prepare a release
 
 `k8s/dev`, `k8s/staging` and `k8s/prod` each hold two files. `values.yaml` holds every setting for that environment. `Chart.yaml` says which version of the `workload` chart it uses. A chart is a template that turns settings into Kubernetes YAML, and this one is in [platform-blueprints](https://github.com/platform-factory/platform-blueprints). All three environments start with `tag: unpublished`, which means nothing is released, so the chart renders nothing.
 
-Before enabling an environment, confirm its platform-managed namespace and workload service account exist.
-
-1. Build an image from the [Dockerfile](Dockerfile) and publish it. The last part of its path must be `__WORKLOAD__`.
-2. In [k8s/dev/values.yaml](k8s/dev/values.yaml), set `image.repository` to that path without a tag. Replace `unpublished` with the release tag: the first 12 characters of the commit, a dash and the UTC build time, such as `a1b2c3d4e5f6-20260101T090000Z`. To pin one exact image, replace the whole `tag` line with `digest: sha256:` and 64 lowercase hexadecimal characters.
+1. Build an image from the [Dockerfile](Dockerfile) and publish it. The cluster accepts one image path only: `workloadRegistry` in [platform-config](https://github.com/platform-factory/platform-config/blob/main/fleet/dev/values.yaml), then `/__WORKLOAD__`.
+2. In [k8s/dev/values.yaml](k8s/dev/values.yaml), set `image.repository` to that path without a tag. Replace `unpublished` with the release tag: the first 12 characters of the commit, a dash and the UTC build time, such as `a1b2c3d4e5f6-20260101T090000Z`. The cluster refuses other tags, and digests.
 3. Render with `helm dependency update k8s/dev`, then `helm template __WORKLOAD__ k8s/dev --namespace __DOMAIN__`. Review the entire output.
 4. Open a pull request.
 
-To promote, open a pull request that puts the same image in the next folder. To move to a newer chart, change both version numbers in that folder's `Chart.yaml`, dev first. If the service [follows main](https://github.com/platform-factory/platform-config/tree/main/fleet#follow-main), its own folder names the image. If it is pinned by digest, its fleet release must also name the exact commit and image. The owning team reviews production changes. As an optional offline check, run [review.py](https://github.com/platform-factory/platform-config/tree/main/fleet/containers) on the rendered output.
+To promote, open a pull request that puts the same image in the next folder. To move to a newer chart, change both version numbers in that folder's `Chart.yaml`, dev first. The service [follows main](https://github.com/platform-factory/platform-config/tree/main/fleet#follow-main), so a merge is the release. The owning team reviews production changes. As an optional offline check, run [review.py](https://github.com/platform-factory/platform-config/tree/main/fleet/containers) on the rendered output.
 
 See [resource requests](resources/README.md) for data access. Public routing belongs in `edge-config`.

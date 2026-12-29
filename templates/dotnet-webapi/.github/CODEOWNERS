@@ -1,3 +1,3 @@
 # Public repository notifications only. Adopters must configure their own owners.
-# The registration worker replaces this file with adopter team mappings.
+# ./pf new in platform-domains replaces this file with the domain's team.
 * @thecloudgeek
