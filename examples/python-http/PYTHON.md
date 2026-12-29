@@ -16,4 +16,4 @@ The check starts a temporary server on an available loopback port, tests the thr
 
 With Bash, Docker, tar and curl installed, `bash check.sh` builds a local image, runs it as a non-root user with a read-only filesystem and tests it through loopback. Docker may need to download the Python base image. The script stops the container on exit.
 
-This is a local exercise. The server is for demonstration only. The HTTP profile requires port 8080 and a successful readiness check on `/healthz`. The greeting and the missing route are specific to this example. The demo leaves every environment empty. It publishes no image and grants no access.
+This is a local exercise. The server is for demonstration only. The HTTP profile requires port 8080 and a successful readiness check on `/healthz`. The greeting and the missing route are specific to this example. The demo releases nothing in any environment. It publishes no image and grants no access.

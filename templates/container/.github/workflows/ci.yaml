@@ -13,10 +13,33 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
-      - name: Check each overlay and the workload declaration
+      - name: Install Helm 3.19.4, the version Argo CD v3.4.19 uses
+        env:
+          HELM_VERSION: v3.19.4
+          # From https://get.helm.sh/helm-v3.19.4-linux-amd64.tar.gz.sha256sum
+          HELM_SHA256: 759c656fbd9c11e6a47784ecbeac6ad1eb16a9e76d202e51163ab78504848862
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/helm.tar.gz" "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
+          echo "${HELM_SHA256}  $RUNNER_TEMP/helm.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/helm.tar.gz" -C "$RUNNER_TEMP" linux-amd64/helm
+          sudo mv "$RUNNER_TEMP/linux-amd64/helm" /usr/local/bin/helm
+          helm version --short
+      - name: Check the workload declaration and render each environment
         run: |
           set -eu
           test -s workload.yaml
+          # The starter has blanks that registration fills, and the chart refuses them.
+          if grep -q '^name: "__' k8s/dev/Chart.yaml; then
+            echo "k8s/ still has blanks for registration to fill. platform-domains checks this starter."
+            exit 0
+          fi
           for env in dev staging prod; do
-            kubectl kustomize "k8s/$env" >/dev/null
+            # Helm ignores any other top-level setting without a warning.
+            if ! grep -q '^workload:$' "k8s/$env/values.yaml" ||
+              grep -qvE '^(workload:$| |#|$)' "k8s/$env/values.yaml"; then
+              echo "k8s/$env/values.yaml: start with 'workload:' at the left margin and put every setting under it" >&2
+              exit 1
+            fi
+            helm dependency update "k8s/$env"
+            helm template check "k8s/$env" >/dev/null
           done

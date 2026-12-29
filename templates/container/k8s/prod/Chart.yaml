@@ -1,0 +1,8 @@
+# Which chart version this environment uses. To upgrade, change both version numbers, dev first.
+apiVersion: v2
+name: "__WORKLOAD__"
+version: 0.0.0 # Helm requires this line. Nothing reads it.
+dependencies:
+  - name: workload
+    version: 1.0.0
+    repository: https://github.com/platform-factory/platform-blueprints/releases/download/workload-1.0.0

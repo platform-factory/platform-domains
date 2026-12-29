@@ -383,6 +383,14 @@ class ContainerGitHubTests(GitHubTests):
         )
         self.assertEqual(parsed["runtime"], "worker")
 
+    def test_unfillable_starter_stops_before_creation(self):
+        self.prepare_template()
+        with patch.dict("registry.model.PROFILE_SETTINGS", clear=True):
+            with tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaisesRegex(ValueError, "Unfilled placeholder"):
+                    reconcile(self.host, Path(tmp) / "bindings.db", self.req, MERGE)
+        self.assertFalse(self.host.writes)
+
     def test_archived_template_stops_before_creation(self):
         self.prepare_template()
         self.api[self.host.template]["archived"] = True

@@ -11,6 +11,20 @@ EXAMPLE = ROOT / "examples/registry"
 API = "platform.thecloudgeek.io/v1alpha1"
 SLUG = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 PATH = re.compile(r"domains/([^/]+)/workloads/([^/]+)\.yaml")
+PLACEHOLDER = re.compile(r"__[A-Z][A-Z0-9_]*__")
+# What each profile adds to a starter's values.yaml. The chart refuses a missing
+# setting, and one that belongs to another profile.
+PROFILE_SETTINGS = {
+    "http": ["replicas: 1"],
+    "worker": ["replicas: 1"],
+    "job": ["backoffLimit: 1", "activeDeadlineSeconds: 300"],
+    "cronjob": [
+        "# A placeholder, 02:00 every day. Change it before the first release.",
+        'schedule: "0 2 * * *"',
+        "backoffLimit: 1",
+        "activeDeadlineSeconds: 300",
+    ],
+}
 
 
 class Rejected(ValueError):
@@ -109,6 +123,8 @@ def document(domain, name, template, catalog, profile=None):
         )
     else:
         require(profile is None or profile == starter["type"], "Template profile mismatch")
+        # The workload chart refuses a longer name.
+        require(len(slug(name)) <= 40, "Use a workload name of at most 40 characters")
         profile = starter["type"]
     return {
         "apiVersion": API,
@@ -195,13 +211,24 @@ def scaffold(req, root=ROOT, render=True, *, organization="platform-factory"):
         require(not path.is_symlink(), f"Template link rejected: {path}")
         if path.is_file():
             body = path.read_text(encoding="utf-8")
+            name = path.relative_to(folder).as_posix()
             if render:
+                settings = PROFILE_SETTINGS.get(req.profile)
+                if settings:
+                    block = "".join(f"  {line}\n" for line in settings)
+                    # A whole line only, so a wrongly indented blank is refused below.
+                    body = body.replace("\n  __PROFILE_SETTINGS__\n", "\n" + block)
                 body = (
                     body.replace("__WORKLOAD__", req.name)
                     .replace("__DOMAIN__", req.domain)
                     .replace("__PROFILE__", req.profile)
                 )
-            files[path.relative_to(folder).as_posix()] = body
+                # A blank nobody filled must not reach a created repository.
+                require(
+                    not PLACEHOLDER.search(body),
+                    f"Unfilled placeholder in {req.template}/{name} for {req.profile}",
+                )
+            files[name] = body
     require("workload.yaml" in files, "Incomplete template")
     if render:
         if ".github/CODEOWNERS" in files:
