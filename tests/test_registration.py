@@ -49,6 +49,7 @@ class RegistrationTests(unittest.TestCase):
         for stray in (
             "__UNKNOWN__",
             "__PROFILE_SETTINGS__",
+            "workload:\n    __PROFILE_SETTINGS__",
             "    __PROFILE_SETTINGS_2__",
             "name: __WORKLOD__",
         ):

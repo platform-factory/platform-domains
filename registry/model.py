@@ -214,7 +214,8 @@ def scaffold(req, root=ROOT, render=True, *, organization="platform-factory"):
                 settings = PROFILE_SETTINGS.get(req.profile)
                 if settings:
                     block = "".join(f"  {line}\n" for line in settings)
-                    body = body.replace("  __PROFILE_SETTINGS__\n", block)
+                    # A whole line only, so a wrongly indented blank is refused below.
+                    body = body.replace("\n  __PROFILE_SETTINGS__\n", "\n" + block)
                 body = (
                     body.replace("__WORKLOAD__", req.name)
                     .replace("__DOMAIN__", req.domain)
