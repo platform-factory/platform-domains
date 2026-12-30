@@ -59,9 +59,7 @@ class StarterCharts(unittest.TestCase):
 
     def test_every_starter_renders_for_every_profile(self):
         for template, profile in STARTERS:
-            req, _ = model.propose(
-                model.EXAMPLE, "orders", "sample-api", template, write=False, profile=profile
-            )
+            req = model.request(model.EXAMPLE, "orders", "sample-api", template, profile)
             repo = self.root / f"{template}-{req.profile}"
             for name, body in model.scaffold(req).items():
                 (repo / name).parent.mkdir(parents=True, exist_ok=True)

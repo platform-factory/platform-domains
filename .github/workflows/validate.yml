@@ -1,4 +1,4 @@
-name: Validate registrations
+name: Validate domains and starters
 on:
   pull_request:
     branches: [main]
@@ -16,7 +16,6 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
-          fetch-depth: 0
       - run: python3 -m pip install -r requirements.txt
       - name: Install Helm 3.19.4, the version Argo CD v3.4.19 uses
         env:
@@ -30,10 +29,5 @@ jobs:
           sudo mv "$RUNNER_TEMP/linux-amd64/helm" /usr/local/bin/helm
           helm version --short
       - run: ./pf validate
-      - if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: ./pf validate --base "$BASE_SHA"
       - run: python3 -m unittest discover -s tests
       - run: python3 -B -m unittest discover -s resources/tests
-      - run: python3 -I -B ops/test_registration.py

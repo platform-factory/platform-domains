@@ -1,6 +1,8 @@
 # Bring your application source
 
-This starter gives **__WORKLOAD__** an independent release path in **__DOMAIN__**. Its profile is `__PROFILE__`. The registration worker fills these fields in [workload.yaml](workload.yaml) and [k8s/](k8s/) after domain review. Teams choose a supported language and runtime version, supply their source and run their tests. The starter has no application runtime, deployment credentials or image.
+This starter gives **__WORKLOAD__** an independent release path in **__DOMAIN__**. Its profile is `__PROFILE__`. [`./pf new`](https://github.com/platform-factory/platform-domains#start-a-service) in platform-domains writes a repository from this starter and fills in these names in [workload.yaml](workload.yaml) and [k8s/](k8s/). Teams supply their source, in any language, and run their tests. The starter has no application runtime, deployment credentials or image.
+
+The clusters accept a container in any language. `workload.yaml` starts with Python 3.13 as an example, so change it to what you use. Nothing in the clusters reads that file. `./pf validate-build` in platform-domains is an optional check of it. That check knows only .NET 10 for `http` and Python 3.13 for every profile, and refuses anything else.
 
 ## What runs in each environment
 
@@ -17,7 +19,7 @@ A chart is a template that turns settings into Kubernetes YAML. This one is in [
 
 You need [Helm](https://helm.sh/docs/intro/install/) 3.19.4, the version Argo CD v3.4.19 uses.
 
-1. Add a Dockerfile, then build and test the image. This starter has no publishing step yet. [Hello World](https://github.com/platform-factory/hello-world) shows one. Keep evidence of the source revision and digest. The final image repository segment must equal the workload name. The [fleet schema](https://github.com/platform-factory/platform-config/blob/main/fleet/dev/values.schema.json) permits the platform GitHub registry and supported Artifact Registry paths. The cluster needs independent read access to that repository.
+1. Add a Dockerfile, then build and test the image. This starter has no publishing step yet. [Hello World](https://github.com/platform-factory/hello-world) shows one. Keep evidence of the source revision and digest. The cluster accepts one image path only: `workloadRegistry` in [platform-config](https://github.com/platform-factory/platform-config/blob/main/fleet/dev/values.yaml), then `/__WORKLOAD__`.
 2. Check that the image runs as a numeric non-root user on a read-only filesystem without extra capabilities, volumes or credentials. The image entry point runs as supplied.
 3. In [k8s/dev/values.yaml](k8s/dev/values.yaml), set `image.repository` to the image path without a tag. Then name the image in one of two ways. For `http` and `worker`, set `tag` to a release tag: the first 12 characters of the commit, a dash and the UTC build time, such as `a1b2c3d4e5f6-20260101T090000Z`. The chart refuses other tags. For `job` and `cronjob`, replace the whole `tag` line with `digest: sha256:` and 64 lowercase hexadecimal characters. A CronJob starts with a placeholder `schedule`, so change that too. Review the requests and limits.
 4. Render it and read the whole output.
@@ -38,7 +40,7 @@ helm dependency update k8s/dev &&
 
 ## Review and release
 
-As an optional offline check, [review.py](https://github.com/platform-factory/platform-config/tree/main/fleet/containers) compares the rendered output with what was approved. It needs Python 3.10+ with PyYAML and a trusted sibling checkout of `platform-config`. Set `APPROVED_IMAGE` from the approved registration and an independent build record. Do not take it from the change you are reviewing.
+As an optional offline check, [review.py](https://github.com/platform-factory/platform-config/tree/main/fleet/containers) compares the rendered output with what you expect to run. It needs Python 3.10+ with PyYAML and a trusted sibling checkout of `platform-config`. Set `APPROVED_IMAGE` from the workflow run that built and published the image. Do not take it from the change you are reviewing.
 
 ```sh
 helm dependency update k8s/dev &&
@@ -47,6 +49,11 @@ helm dependency update k8s/dev &&
     --namespace __DOMAIN__ --name __WORKLOAD__ --image "$APPROVED_IMAGE" < rendered.yaml
 ```
 
-The separate fleet change must match the verified repository ID, domain, profile and image path. An `http` or `worker` service with a release tag [follows main](https://github.com/platform-factory/platform-config/tree/main/fleet#follow-main). A `job` or `cronjob` is [released at a pinned digest](https://github.com/platform-factory/platform-config/tree/main/fleet#release-one-workload-at-a-pinned-digest), and that change also names the exact commit. Check the domain’s allowed environments before promotion. The presence of `k8s/prod` grants no access. Review any managed data, secrets or network changes separately.
+Two repositories decide what runs:
+
+- The file `__DOMAIN__/__WORKLOAD__.yaml` in [platform-apps](https://github.com/platform-factory/platform-apps) registers this service: its repository, its profile and its environments. Until the file lists an environment, nothing runs there, even if its `k8s/` folder here names an image.
+- The `main` branch here names the image. An `http` or `worker` service [follows main](https://github.com/platform-factory/platform-config/tree/main/fleet#follow-main), so a merge is the release. A person [syncs each release](https://github.com/platform-factory/platform-config/tree/main/fleet#release-one-workload-at-a-pinned-digest) of a `job` or `cronjob`.
+
+Review any managed data, secrets or network changes separately.
 
 [Licence](LICENSE) · [Attribution](NOTICE)

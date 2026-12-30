@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# The starter has blanks that registration fills, and the chart refuses them.
+# The starter has blanks that pf new fills, and the chart refuses them.
 if grep -q '^name: "__' k8s/dev/Chart.yaml; then
-  echo "k8s/ still has blanks for registration to fill. platform-domains checks this starter."
+  echo "k8s/ still has blanks for pf new to fill. platform-domains checks this starter."
 else
   for target in dev staging prod; do
     # Helm ignores any other top-level setting without a warning.
@@ -17,8 +17,8 @@ else
     # Nothing is rendered until the first release.
     if [[ -n "$manifest" ]]; then
       image=$(awk 'NF >= 2 && $(NF-1) == "image:" { print $NF }' <<< "$manifest")
-      if [[ "$image" == registry.invalid/* || ! "$image" =~ ^[^[:space:]]+(@sha256:[a-f0-9]{64}|:[a-f0-9]{12}-[0-9]{8}T[0-9]{6}Z)$ ]]; then
-        echo "k8s/$target needs a published image with a release tag or digest before activation" >&2
+      if [[ "$image" == registry.invalid/* || ! "$image" =~ ^[^[:space:]]+:[a-f0-9]{12}-[0-9]{8}T[0-9]{6}Z$ ]]; then
+        echo "k8s/$target needs a published image with a release tag before activation" >&2
         exit 1
       fi
     fi

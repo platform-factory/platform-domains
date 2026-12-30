@@ -9,9 +9,7 @@ class BuildDeclaration(unittest.TestCase):
             ("dotnet-webapi", None),
             *(("container", p) for p in ("http", "worker", "job", "cronjob")),
         ]:
-            req, _ = model.propose(
-                model.EXAMPLE, "orders", "api", template, write=False, profile=profile
-            )
+            req = model.request(model.EXAMPLE, "orders", "api", template, profile)
             workload = model.parse(model.scaffold(req)["workload.yaml"])
             self.assertEqual(build.validate(workload, req)["profile"], req.profile)
             with self.assertRaises(ValueError):

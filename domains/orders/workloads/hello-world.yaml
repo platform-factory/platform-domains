@@ -1,8 +1,0 @@
-apiVersion: platform.thecloudgeek.io/v1alpha1
-kind: Workload
-metadata:
-  name: hello-world
-spec:
-  domain: orders
-  template: dotnet-webapi
-  type: http

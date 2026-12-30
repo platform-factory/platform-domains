@@ -17,7 +17,7 @@ python3 -B -m unittest discover -s resources/tests
 The first example withdraws a reader from the shared journal database while
 retaining its data and writer. The second produces five data objects and six
 desired IAM grants. It separately identifies one bucket creation permission
-to remove from a reader. All inputs are synthetic and create no registrations.
+to remove from a reader. All inputs are synthetic and register nothing.
 
 ## Separate authority from the request
 
@@ -28,10 +28,12 @@ to remove from a reader. All inputs are synthetic and create no registrations.
   network or compute resource.
 - Platform supplies the [trusted registration snapshot](examples/data-registration.yaml)
   from independently verified inputs. Include the authenticated source workload,
-  registered domain workloads and full existing inventory. Set `reservationOnly`
+  the domain's workloads and full existing inventory. Take the workloads from the
+  domain's folder in [platform-apps](https://github.com/platform-factory/platform-apps).
+  The records keep this tool's own format, which nothing else reads. Set `reservationOnly`
   from management's `reserveOrdersOnly` for Orders. Missing or uncertain readiness,
   a reservation and a mismatched domain block output. The tool validates the
-  registration shape against the local catalog and domain.
+  records against the local catalog and domain.
 - Platform also supplies [placement](examples/placement.yaml). Verify the numeric
   project ID belongs to the derived `<prefix>-dev-platform` project, and the domain
   project is `<prefix>-dev-<domain>`. The tool checks names and formats only.
@@ -41,7 +43,7 @@ to remove from a reader. All inputs are synthetic and create no registrations.
   An `exclusive` resource permits only its owner as a consumer. A `shared` resource
   allows named services in this domain. To remove every grant retain the resource
   with `consumers: {}`. Omission, transfer, sharing changes and retirement are
-  rejected. Revoke grants before retiring registrations or changing identities.
+  rejected. Revoke grants before retiring a workload or changing identities.
 
 ## Access provided by the plan
 
