@@ -4,5 +4,5 @@
 /rendered.yaml
 __pycache__/
 # Helm makes these from Chart.yaml. Do not commit them.
-k8s/*/charts/
-k8s/*/Chart.lock
+k8s/*/*/charts/
+k8s/*/*/Chart.lock

@@ -11,7 +11,7 @@ import sys
 import yaml
 
 from .build import validate as validate_build
-from .model import ROOT, check_starters, inventory, read, request, scaffold
+from .model import ROOT, check_starters, inventory, named, read, request, scaffold
 
 PROFILES = ("http", "worker", "job", "cronjob")
 RULESET = Path(__file__).with_name("service-ruleset.json")
@@ -32,7 +32,11 @@ def new(name, domain, template, profile=None, output=None):
             target = folder / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(body, encoding="utf-8")
-            target.chmod((ROOT / "templates" / template / relative).stat().st_mode & 0o777)
+        starter = ROOT / "templates" / template
+        for source in starter.rglob("*"):
+            if source.is_file():
+                target = folder / named(source.relative_to(starter).as_posix(), service)
+                target.chmod(source.stat().st_mode & 0o777)
         git(folder, "init", "-q", "-b", "main")
         git(folder, "add", "--all")
         # This commit becomes public under the caller's name, so Git may not guess one.
@@ -55,8 +59,10 @@ def next_steps(service, folder):
     # printf puts the ID in place of %s, and turns each \n into a new line.
     template = (
         'repositoryId: "%s"\\n'
-        f"profile: {service.profile}\\n"
-        f"environments: [{', '.join(service.environments)}]\\n"
+        f"pathVersion: {service.path}\\n"
+        "state: active\\n"
+        "workloads:\\n"
+        f"  {service.name}: {{profile: {service.profile}}}\\n"
     )
     return f"""Wrote {folder}
 
@@ -92,7 +98,7 @@ git fetch origin && id=$(gh api repos/{repository} --jq .id) &&
 git add {path} && git commit -m "Add {service.name} to {service.domain}" &&
   git push -u origin HEAD && gh pr create --fill
 
-Nothing runs until k8s/<environment>/values.yaml in the new repository names a release."""
+Nothing runs until k8s/<environment>/{service.name}/values.yaml in the new repository names a release."""
 
 
 def parser():

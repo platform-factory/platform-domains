@@ -20,6 +20,7 @@ class InstalledRegistry(unittest.TestCase):
         self.catalog["groups"] = {"catalog-owner": "catalog-reviewers"}
         self.catalog["organization"] = "example-org"
         self.catalog["retiredDomains"] = ["orders"]
+        self.catalog["paths"] = {"solo@1": ["development"]}
         folder = self.root / "domains/catalog"
         folder.mkdir(parents=True)
         (folder / "domain.yaml").write_text(

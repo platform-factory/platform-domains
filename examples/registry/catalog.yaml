@@ -2,6 +2,11 @@
 # The GitHub organization that holds the service repositories, in lowercase.
 organization: platform-factory
 environments: [development, staging, production]
+# The paths a new service can take, copied from platform-config. A published path never
+# changes, so a copy stays right. pf new picks the first one that the domain may use.
+paths:
+  reference@1: [development, staging, production]
+  trial@1: [development, staging]
 groups:
   orders-engineering: orders-engineering
 templates:
