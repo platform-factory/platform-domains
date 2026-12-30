@@ -11,7 +11,7 @@ listed in platform-apps, never here.
 
 Run `./pf validate` and `python3 -m unittest discover -s tests`.
 
-A starter's `k8s/<environment>/values.yaml` holds the settings. Do not add Kubernetes YAML
+A starter's `k8s/<environment>/<workload>/values.yaml` holds the settings. Do not add Kubernetes YAML
 to a starter. `templates/container` and `templates/dotnet-webapi` must stay byte-for-byte
 copies of the published starters. Compare them with `python3 -B check_templates.py`.
 With Helm 3.19.4 installed, the tests also render every starter. Do not run Helm inside

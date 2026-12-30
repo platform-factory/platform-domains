@@ -74,12 +74,15 @@ class New(unittest.TestCase):
         profile = value if option == "--profile" else "http"
         source = self.root / "templates" / template
         listed = set(git(repo, "ls-files").splitlines())
-        self.assertEqual(
-            listed, {p.relative_to(source).as_posix() for p in source.rglob("*") if p.is_file()}
-        )
+        expected = {
+            p.relative_to(source).as_posix().replace("__WORKLOAD__", repo.name): p
+            for p in source.rglob("*")
+            if p.is_file()
+        }
+        self.assertEqual(listed, expected.keys())
         for path in listed:
             self.assertIsNone(model.PLACEHOLDER.search((repo / path).read_text()), path)
-            self.assertEqual((repo / path).stat().st_mode, (source / path).stat().st_mode, path)
+            self.assertEqual((repo / path).stat().st_mode, expected[path].stat().st_mode, path)
         starter.check(self, starter.read_tree(repo), repo.name, profile)
         workload = model.read(repo / "workload.yaml")
         self.assertEqual(
@@ -142,8 +145,11 @@ class New(unittest.TestCase):
         self.assertEqual(
             git(self.remote, "show", "orders-status-api:orders/status-api.yaml"),
             'repositoryId: "1495124721"\n'
-            "profile: http\n"
-            "environments: [development, staging]",
+            # The example domain may not use production, so reference@1 does not fit.
+            "pathVersion: trial@1\n"
+            "state: active\n"
+            "workloads:\n"
+            "  status-api: {profile: http}",
         )
         self.assertEqual(
             git(self.remote, "diff", "--name-only", "main", "orders-status-api"),
@@ -165,7 +171,7 @@ class New(unittest.TestCase):
         output = self.print_steps()
         live = self.remote / "orders/status-api.yaml"
         live.parent.mkdir()
-        live.write_text('repositoryId: "7"\nprofile: http\nenvironments: [production]\n')
+        live.write_text('repositoryId: "7"\nstate: active\n')
         git(self.remote, "add", "--all")
         git(self.remote, "commit", "-qm", "Add a live service")
         result = self.run_step(output, 3)
@@ -197,6 +203,19 @@ class New(unittest.TestCase):
                 model.ROOT / "templates" / template / ".github/workflows/ci.yaml"
             )
             self.assertIn(check["context"], workflow["jobs"])
+
+    def test_a_domain_that_no_path_fits_is_refused_before_anything_is_written(self):
+        path = self.root / "catalog.yaml"
+        text = path.read_text()
+        path.write_text(text.replace("  trial@1: [development, staging]\n", ""))
+        with self.assertRaisesRegex(ValueError, "No path in catalog.yaml stays inside"):
+            self.pf("new", "api", "--domain", "orders", "--profile", "http")
+        self.assertFalse((self.root.parent / "api").exists())
+
+    def test_a_name_that_yaml_reads_as_something_else_is_refused(self):
+        for name in ("y", "no", "true"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.pf("new", name, "--domain", "orders", "--profile", "http")
 
     def test_a_failure_leaves_nothing_behind(self):
         target = self.root.parent / "api"

@@ -22,6 +22,10 @@ RESERVED_PREFIXES = (
     "kube-", "gke-", "cnrm-", "istio-", "kgateway-", "platform-",
     "dev-", "staging-", "prod-", "workload-", "pf-", "edge-", "service-",
 )  # fmt: skip
+# A path in platform-config, such as reference@1. platform-apps checks that it exists.
+PATH_VERSION = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*@[1-9][0-9]{0,3}")
+# Helm reads some of these as true or false. A service's name is a key in its platform-apps file.
+YAML_WORDS = ("y", "n", "yes", "no", "on", "off", "true", "false", "null")
 PLACEHOLDER = re.compile(r"__[A-Z][A-Z0-9_]*__")
 # What each profile adds to a starter's values.yaml. The chart refuses a missing
 # setting, and one that belongs to another profile.
@@ -106,6 +110,12 @@ def team_for(domain, record, catalog):
     return slug(catalog["groups"][group])
 
 
+def path_for(environments, catalog):
+    """The first path whose every environment the domain may use, or None."""
+    fits = (p for p, stages in catalog["paths"].items() if set(stages) <= set(environments))
+    return next(fits, None)
+
+
 @dataclass(frozen=True)
 class Request:
     domain: str
@@ -115,6 +125,7 @@ class Request:
     profile: str
     organization: str
     environments: tuple
+    path: str | None
 
 
 def document(domain, name, template, catalog, profile=None):
@@ -123,10 +134,10 @@ def document(domain, name, template, catalog, profile=None):
     # release name, which stops at 53 characters.
     require(
         len(slug(name)) <= 40
-        and name not in (slug(domain), "default")
+        and name not in (slug(domain), "default", *YAML_WORDS)
         and len(f"{domain}-{name}") <= 53,
         "Use at most 40 characters for a service, 53 for <domain>-<service>, "
-        "and not default or the domain's own name",
+        "and not default, the domain's own name or a word like yes or no",
     )
     starter = catalog["templates"][template]
     if "profiles" in starter:
@@ -166,11 +177,22 @@ def validate(domain, name, obj, domain_record, catalog):
         obj["spec"]["type"],
         slug(catalog["organization"]),
         tuple(domain_record["environments"]),
+        path_for(domain_record["environments"], catalog),
     )
 
 
 def inventory(root):
     catalog = read(root / "catalog.yaml")
+    require(isinstance(catalog.get("paths"), dict), "Name at least one path in catalog.yaml")
+    for path, stages in catalog["paths"].items():
+        require(
+            isinstance(path, str) and PATH_VERSION.fullmatch(path),
+            f"Write the path {path} like reference@1",
+        )
+        require(
+            isinstance(stages, list) and stages and set(stages) <= set(catalog["environments"]),
+            f"The path {path} needs environments from catalog.yaml",
+        )
     directory = root / "domains"
     require(
         directory.is_dir() and not directory.is_symlink(), "Missing or unsafe domains directory"
@@ -195,7 +217,19 @@ def request(root, domain, name, template, profile=None):
     catalog, domains = inventory(root)
     require(slug(domain) in domains, f"Unknown domain {domain}")
     obj = document(domain, name, template, catalog, profile)
-    return validate(domain, name, obj, domains[domain], catalog)
+    service = validate(domain, name, obj, domains[domain], catalog)
+    # platform-apps would refuse the file, after the repository already exists.
+    require(
+        service.path,
+        f"No path in catalog.yaml stays inside the environments of {domain}: "
+        + ", ".join(service.environments),
+    )
+    return service
+
+
+def named(relative, req):
+    """Where a starter's file goes in the new repository. Each workload has its own folder."""
+    return relative.replace("__WORKLOAD__", req.name)
 
 
 def scaffold(req, root=ROOT):
@@ -207,7 +241,7 @@ def scaffold(req, root=ROOT):
         require(not path.is_symlink(), f"Template link rejected: {path}")
         if path.is_file():
             body = path.read_text(encoding="utf-8")
-            name = path.relative_to(folder).as_posix()
+            name = named(path.relative_to(folder).as_posix(), req)
             settings = PROFILE_SETTINGS.get(req.profile)
             if settings:
                 block = "".join(f"  {line}\n" for line in settings)
@@ -256,5 +290,5 @@ def check_starters(catalog):
             profiles = [slug(record["type"])]
         for profile in profiles:
             scaffold(
-                Request("example", "starter-check", template, "team", profile, organization, ())
+                Request("example", "starter-check", template, "team", profile, organization, (), None)
             )

@@ -26,13 +26,13 @@ PROFILE = {
 def check(test, files, name, profile):
     """files maps each repository path to its contents."""
     expected = {
-        f"k8s/{env}/{leaf}" for env in ENVIRONMENTS for leaf in ("Chart.yaml", "values.yaml")
+        f"k8s/{env}/{name}/{leaf}" for env in ENVIRONMENTS for leaf in ("Chart.yaml", "values.yaml")
     }
     test.assertEqual({path for path in files if path.startswith("k8s/")}, expected)
     for env in ENVIRONMENTS:
-        test.assertEqual(model.parse(files[f"k8s/{env}/Chart.yaml"]), CHART | {"name": name})
+        test.assertEqual(model.parse(files[f"k8s/{env}/{name}/Chart.yaml"]), CHART | {"name": name})
         test.assertEqual(
-            model.parse(files[f"k8s/{env}/values.yaml"]),
+            model.parse(files[f"k8s/{env}/{name}/values.yaml"]),
             {
                 "workload": {
                     "name": name,

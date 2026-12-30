@@ -2,23 +2,25 @@
 set -euo pipefail
 
 # The starter has blanks that pf new fills, and the chart refuses them.
-if grep -q '^name: "__' k8s/dev/Chart.yaml; then
+if grep -q '^name: "__' k8s/dev/*/Chart.yaml; then
   echo "k8s/ still has blanks for pf new to fill. platform-domains checks this starter."
 else
-  for target in dev staging prod; do
+  # One folder per environment, and in it one per workload.
+  for folder in k8s/*/*/; do
+    target=${folder%/}
     # Helm ignores any other top-level setting without a warning.
-    if ! grep -q '^workload:$' "k8s/$target/values.yaml" ||
-      grep -qvE '^(workload:$| |#|$)' "k8s/$target/values.yaml"; then
-      echo "k8s/$target/values.yaml: start with 'workload:' at the left margin and put every setting under it" >&2
+    if ! grep -q '^workload:$' "$target/values.yaml" ||
+      grep -qvE '^(workload:$| |#|$)' "$target/values.yaml"; then
+      echo "$target/values.yaml: start with 'workload:' at the left margin and put every setting under it" >&2
       exit 1
     fi
-    helm dependency update "k8s/$target"
-    manifest=$(helm template check "k8s/$target")
+    helm dependency update "$target"
+    manifest=$(helm template check "$target")
     # Nothing is rendered until the first release.
     if [[ -n "$manifest" ]]; then
       image=$(awk 'NF >= 2 && $(NF-1) == "image:" { print $NF }' <<< "$manifest")
       if [[ "$image" == registry.invalid/* || ! "$image" =~ ^[^[:space:]]+:[a-f0-9]{12}-[0-9]{8}T[0-9]{6}Z$ ]]; then
-        echo "k8s/$target needs a published image with a release tag before activation" >&2
+        echo "$target needs a published image with a release tag before activation" >&2
         exit 1
       fi
     fi

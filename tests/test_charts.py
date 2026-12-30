@@ -66,7 +66,37 @@ class StarterCharts(unittest.TestCase):
                 (repo / name).write_text(body)
             for env in ENVIRONMENTS:
                 with self.subTest(template=template, profile=req.profile, env=env):
-                    self.check_environment(req, repo / "k8s" / env)
+                    self.check_environment(req, repo / "k8s" / env / req.name)
+
+    def test_the_check_of_a_new_repository_passes(self):
+        """The starter's own workflow, which pf new makes a required check."""
+        env = self.env | {"PATH": os.pathsep.join([str(self.root / "bin"), os.environ["PATH"]])}
+        (self.root / "bin").mkdir()
+        (self.root / "bin/helm").symlink_to(Path(HELM).resolve())
+        for template, script in (("container", None), ("dotnet-webapi", "tests/check.sh")):
+            req = model.request(model.EXAMPLE, "orders", "sample-api", template, None if script else "http")
+            repo = self.root / f"check-{template}"
+            files = model.scaffold(req)
+            for name, body in files.items():
+                (repo / name).parent.mkdir(parents=True, exist_ok=True)
+                (repo / name).write_text(body)
+            if script:  # The rest builds the image, which needs Docker.
+                text, separator, _ = files[script].partition("\nimage=$(docker build")
+                self.assertTrue(separator)
+            else:
+                steps = yaml.safe_load(files[".github/workflows/ci.yaml"])["jobs"]["verify"]["steps"]
+                text = steps[-1]["run"]
+            values = repo / "k8s/prod/sample-api/values.yaml"
+            for broken in (False, True):
+                with self.subTest(template=template, broken=broken):
+                    if broken:
+                        values.write_text(values.read_text() + "replicas: 2\n")
+                    result = subprocess.run(
+                        ["bash", "-c", text], cwd=repo, env=env, capture_output=True, text=True, timeout=120
+                    )
+                    self.assertEqual(result.returncode != 0, broken, result.stderr)
+                    if broken:
+                        self.assertIn("k8s/prod/sample-api/values.yaml: start with", result.stderr)
 
     def check_environment(self, req, folder):
         self.helm("dependency", "update", str(folder))

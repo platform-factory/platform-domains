@@ -25,11 +25,11 @@ Run `bash tests/check.sh` with Docker, [Helm](https://helm.sh/docs/intro/install
 
 ## Prepare a release
 
-`k8s/dev`, `k8s/staging` and `k8s/prod` each hold two files. `values.yaml` holds every setting for that environment. `Chart.yaml` says which version of the `workload` chart it uses. A chart is a template that turns settings into Kubernetes YAML, and this one is in [platform-blueprints](https://github.com/platform-factory/platform-blueprints). All three environments start with `tag: unpublished`, which means nothing is released, so the chart renders nothing.
+`k8s/dev`, `k8s/staging` and `k8s/prod` each hold one folder per workload. A workload is a part of the service that runs on its own, and this service starts with one, called `__WORKLOAD__`. Its folder holds two files. `values.yaml` holds every setting for that environment. `Chart.yaml` says which version of the `workload` chart it uses. A chart is a template that turns settings into Kubernetes YAML, and this one is in [platform-blueprints](https://github.com/platform-factory/platform-blueprints). All three environments start with `tag: unpublished`, which means nothing is released, so the chart renders nothing.
 
 1. Build an image from the [Dockerfile](Dockerfile) and publish it. The cluster accepts one image path only: `workloadRegistry` in [platform-config](https://github.com/platform-factory/platform-config/blob/main/fleet/dev/values.yaml), then `/__WORKLOAD__`.
-2. In [k8s/dev/values.yaml](k8s/dev/values.yaml), set `image.repository` to that path without a tag. Replace `unpublished` with the release tag: the first 12 characters of the commit, a dash and the UTC build time, such as `a1b2c3d4e5f6-20260101T090000Z`. The cluster refuses other tags, and digests.
-3. Render with `helm dependency update k8s/dev`, then `helm template __WORKLOAD__ k8s/dev --namespace __DOMAIN__`. Review the entire output.
+2. In [`k8s/dev/__WORKLOAD__/values.yaml`](k8s/dev/__WORKLOAD__/values.yaml), set `image.repository` to that path without a tag. Replace `unpublished` with the release tag: the first 12 characters of the commit, a dash and the UTC build time, such as `a1b2c3d4e5f6-20260101T090000Z`. The cluster refuses other tags, and digests.
+3. Render with `helm dependency update k8s/dev/__WORKLOAD__`, then `helm template __WORKLOAD__ k8s/dev/__WORKLOAD__ --namespace __DOMAIN__`. Review the entire output.
 4. Open a pull request.
 
 To promote, open a pull request that puts the same image in the next folder. To move to a newer chart, change both version numbers in that folder's `Chart.yaml`, dev first. The service [follows main](https://github.com/platform-factory/platform-config/tree/main/fleet#follow-main), so a merge is the release. The owning team reviews production changes. As an optional offline check, run [review.py](https://github.com/platform-factory/platform-config/tree/main/fleet/containers) on the rendered output.
