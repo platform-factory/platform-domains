@@ -59,7 +59,7 @@ class New(unittest.TestCase):
 
     def test_every_starter_becomes_a_repository(self):
         for option, value in (
-            ("--template", "dotnet-webapi"),
+            ("--template", "python-webapi"),
             *(("--profile", profile) for profile in cli.PROFILES),
         ):
             with self.subTest(starter=value):
@@ -186,7 +186,7 @@ class New(unittest.TestCase):
     def test_owner_comes_from_the_catalogue(self):
         path = self.root / "catalog.yaml"
         path.write_text(path.read_text().replace("platform-factory", "example-org"))
-        output = self.pf("new", "api", "--domain", "orders", "--template", "dotnet-webapi")
+        output = self.pf("new", "api", "--domain", "orders", "--template", "python-webapi")
         self.assertEqual(output.count("repos/example-org/api"), 3)  # Steps 2 and 3.
         self.assertIn("gh repo create example-org/api ", output)
         self.assertNotIn("platform-factory", output)
@@ -198,7 +198,7 @@ class New(unittest.TestCase):
         self.assertIn("pull_request", rules)
         # A required check that no workflow runs would block every pull request.
         (check,) = rules["required_status_checks"]["required_status_checks"]
-        for template in ("container", "dotnet-webapi"):
+        for template in ("container", "python-webapi"):
             workflow = model.read(
                 model.ROOT / "templates" / template / ".github/workflows/ci.yaml"
             )
@@ -259,7 +259,7 @@ class Parser(unittest.TestCase):
             ["new", "api", "--profile", "http"],
             ["new", "api", "--domain", "orders", "--profile", "pod"],
             ["new", "api", "--domain", "orders", "--profile", "http"]
-            + ["--template", "dotnet-webapi"],
+            + ["--template", "python-webapi"],
         ):
             with self.subTest(args=wrong):
                 self.refuse(*wrong)

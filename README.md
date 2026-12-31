@@ -55,7 +55,7 @@ The `--profile` flag picks how the service runs. It uses the [container starter]
 | `job` | A command that exits on completion, with a manual sync for each release |
 | `cronjob` | A command that exits on completion, and a schedule to replace the starter's placeholder |
 
-For a working .NET API, use `--template dotnet-webapi` instead of `--profile`. The [.NET starter](templates/dotnet-webapi/) contains an HTTP API, a health endpoint, a non-root chiseled runtime image definition, a container check, and agent instructions.
+For a working Python API, use `--template python-webapi` instead of `--profile`. The [Python starter](templates/python-webapi/) contains an HTTP API, a health endpoint, a definition of a slim image without root permissions, a container check, and agent instructions.
 
 To see a small HTTP service run without a starter, use `python3 examples/python-http/server.py --check`. The [Python example](examples/python-http/PYTHON.md) needs only Python.
 
@@ -79,7 +79,7 @@ To prepare a candidate, follow these steps. For details, see [Prepare a candidat
 3. Render the chart.
 4. Open a pull request.
 
-The clusters accept a container in any language. The root `workload.yaml` file records the language and a quoted version, and nothing in the clusters reads it. To check that file, you can optionally run `./pf validate-build ../REPOSITORY_NAME/workload.yaml`, where `REPOSITORY_NAME` is the service repository's folder. The check knows only the [build matrix](registry/build-v1.json): .NET 10 for `http`, and Python 3.13 for all profiles. It refuses any other language, but the clusters don't.
+The clusters accept a container in any language. The root `workload.yaml` file records the language and a quoted version, and nothing in the clusters reads it. To check that file, you can optionally run `./pf validate-build ../REPOSITORY_NAME/workload.yaml`, where `REPOSITORY_NAME` is the service repository's folder. The check knows only the [build matrix](registry/build-v1.json): Python 3.12 and 3.13. It refuses any other language, but the clusters don't.
 
 `pf new` doesn't create Google Cloud identities, registries, or databases, configure telemetry, or release anything. For more information about what happens next, see [workload delivery](https://github.com/platform-factory/platform-factory/blob/main/docs/design/workload-delivery.md).
 
@@ -93,7 +93,7 @@ Platform maintains the catalog, the domains, the starters, and retired domain na
 
 ## Change a starter
 
-The two starters are also published, as [`template-container`](https://github.com/platform-factory/template-container) and [`template-dotnet-webapi`](https://github.com/platform-factory/template-dotnet-webapi). Change both copies in the same round. To compare every file, check out the published starters beside this repository, and then run `python3 -B check_templates.py`. Existing services keep their files and take a starter's fixes through their own pull requests.
+The two starters are also published, as [`template-container`](https://github.com/platform-factory/template-container) and [`template-python-webapi`](https://github.com/platform-factory/template-python-webapi). Change both copies in the same round. To compare every file, check out the published starters beside this repository, and then run `python3 -B check_templates.py`. Existing services keep their files and take a starter's fixes through their own pull requests.
 
 ## Check changes
 
@@ -108,7 +108,7 @@ python3 -m unittest discover -s tests -v
 
 The [tests](tests/) run `pf new` for every starter, and run the commands that it prints with a stand-in for GitHub. The [chart test](tests/test_charts.py) renders all three environments, both as delivered and with a release filled in. It needs [Helm](https://helm.sh/docs/intro/install/) 3.19.4 and network access to download the chart, and is skipped without Helm.
 
-The [validation workflow](.github/workflows/validate.yml) runs both commands without write permissions, and also runs the [data checks](resources/). The separate .NET smoke test uses Docker, Helm, and curl. The container path has no prescribed application test suite.
+The [validation workflow](.github/workflows/validate.yml) runs both commands without write permissions, and also runs the [data checks](resources/). The Python starter's own check uses Docker, Helm, and curl. The container path has no prescribed application test suite.
 
 ## Review domain data access
 

@@ -16,7 +16,7 @@ import yaml
 from registry import cli, model
 
 HELM = shutil.which(os.environ.get("HELM", "helm"))
-STARTERS = [("dotnet-webapi", None), *(("container", p) for p in cli.PROFILES)]
+STARTERS = [("python-webapi", None), *(("container", p) for p in cli.PROFILES)]
 ENVIRONMENTS = ("dev", "staging", "prod")
 REPOSITORY = "us-central1-docker.pkg.dev/example-mgmt/workloads/"
 RELEASES = {
@@ -73,7 +73,7 @@ class StarterCharts(unittest.TestCase):
         env = self.env | {"PATH": os.pathsep.join([str(self.root / "bin"), os.environ["PATH"]])}
         (self.root / "bin").mkdir()
         (self.root / "bin/helm").symlink_to(Path(HELM).resolve())
-        for template, script in (("container", None), ("dotnet-webapi", "tests/check.sh")):
+        for template, script in (("container", None), ("python-webapi", "tests/check.sh")):
             req = model.request(model.EXAMPLE, "orders", "sample-api", template, None if script else "http")
             repo = self.root / f"check-{template}"
             files = model.scaffold(req)

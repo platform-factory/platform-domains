@@ -1,18 +1,25 @@
 # __WORKLOAD__
 
-A .NET 10 HTTP API in the `__DOMAIN__` domain. `GET /` returns `Hello, World!` as plain text. `GET /healthz` returns `Healthy` when the application is serving requests.
+A Python 3.12 HTTP API in the `__DOMAIN__` domain. `GET /` returns `Hello, World!` as plain text. `GET /healthz` returns `Healthy` when the application is serving requests.
 
 ## Run locally
 
-You need the .NET 10 SDK. To run the API on your machine, follow these steps:
+You need Python 3.12. To run the API on your machine, follow these steps:
 
-1. Start the API:
+1. Install the libraries:
 
    ```bash
-   dotnet run --project src/Api.csproj -- --urls http://127.0.0.1:8080
+   python3.12 -m venv .venv
+   .venv/bin/pip install --require-hashes -r requirements.txt
    ```
 
-2. In a second terminal, check both endpoints:
+2. Start the API:
+
+   ```bash
+   .venv/bin/python -m uvicorn main:app --app-dir src --port 8080
+   ```
+
+3. In a second terminal, check both endpoints:
 
    ```bash
    curl -fsS http://127.0.0.1:8080/
@@ -23,11 +30,20 @@ You need the .NET 10 SDK. To run the API on your machine, follow these steps:
 
 The [Dockerfile](Dockerfile) builds the image. This starter has no publishing step. For an example of one, see [Hello World](https://github.com/platform-factory/hello-world).
 
-The [`workload.yaml`](workload.yaml) file records the language and version. The clusters accept a container in any language and never read that file. The `./pf validate-build` command in `platform-domains` is an optional check of it, and knows only .NET 10 and Python 3.13.
+The [`workload.yaml`](workload.yaml) file records the language and version. The clusters accept a container in any language and never read that file. The `./pf validate-build` command in `platform-domains` is an optional check of it, and knows only Python 3.12 and 3.13.
+
+## Update the libraries
+
+The [`requirements.in`](requirements.in) file names the libraries that the service uses. The [`requirements.txt`](requirements.txt) file lists the exact version and checksum of those and of everything they need. After you add a library, or to move to newer versions, run the following command with Python 3.12:
+
+```bash
+.venv/bin/pip install pip-tools
+.venv/bin/pip-compile --generate-hashes --strip-extras --upgrade requirements.in
+```
 
 ## Verify the container
 
-With Docker, [Helm](https://helm.sh/docs/intro/install/) 3.19.4, and curl installed, run `bash tests/check.sh`. The check renders each environment, builds a non-root Ubuntu chiseled image, and exercises both endpoints locally. CI has no publishing or deployment step.
+With Docker, [Helm](https://helm.sh/docs/intro/install/) 3.19.4, and curl installed, run `bash tests/check.sh`. The check renders each environment, builds a non-root image on Ubuntu's slim Python image, and exercises both endpoints locally. CI has no publishing or deployment step.
 
 ## Role in Platform Factory
 

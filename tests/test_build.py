@@ -6,7 +6,7 @@ from registry import build, model
 class BuildDeclaration(unittest.TestCase):
     def test_supported_templates(self):
         for template, profile in [
-            ("dotnet-webapi", None),
+            ("python-webapi", None),
             *(("container", p) for p in ("http", "worker", "job", "cronjob")),
         ]:
             req = model.request(model.EXAMPLE, "orders", "api", template, profile)
@@ -21,10 +21,10 @@ class BuildDeclaration(unittest.TestCase):
             "domain": "orders",
             "runtime": "http",
             "dependencies": [],
-            "build": {"language": "dotnet", "version": "10"},
+            "build": {"language": "python", "version": "3.12"},
         }
         for patch in (
-            {"version": 10},
+            {"version": 3.12},
             {"version": "12"},
             {"language": "other"},
             {"dockerfile": "Dockerfile"},
@@ -33,11 +33,11 @@ class BuildDeclaration(unittest.TestCase):
             with self.subTest(patch=patch), self.assertRaises(ValueError):
                 build.validate(original | {"build": original["build"] | patch})
         for patch in (
-            {"runtime": "worker"},
+            {"runtime": "batch"},
             {"dockerfile": "Dockerfile"},
             {"build": None},
         ):
             with self.assertRaises(ValueError):
                 build.validate(original | patch)
         with self.assertRaises(ValueError):
-            model.parse("build: {language: dotnet, version: '10', version: '11'}")
+            model.parse("build: {language: python, version: '3.12', version: '3.13'}")

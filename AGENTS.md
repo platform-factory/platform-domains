@@ -3,7 +3,7 @@
 Read `README.md`, `catalog.yaml`, and the target domain declaration. Start a service with
 `./pf new NAME --domain DOMAIN --profile http`, where `NAME` is the service and `DOMAIN` is
 its domain. For the container starter, choose `http`, `worker`, `job`, or `cronjob`. For the
-optional .NET starter, use `--template dotnet-webapi` instead of `--profile`. The command only
+optional Python starter, use `--template python-webapi` instead of `--profile`. The command only
 writes a local folder. Don't commit that folder here.
 
 The command prints further commands that create and protect a public repository. They need an
@@ -18,7 +18,7 @@ A starter's `k8s/ENVIRONMENT/WORKLOAD/values.yaml` file holds the settings, wher
 rules when you change a starter:
 
 - Don't add Kubernetes YAML to a starter.
-- Keep `templates/container` and `templates/dotnet-webapi` as byte-for-byte copies of the
+- Keep `templates/container` and `templates/python-webapi` as byte-for-byte copies of the
   published starters. Compare them with `python3 -B check_templates.py`.
 - Don't run Helm inside `templates/`, because the files it downloads would become part of the
   starter.

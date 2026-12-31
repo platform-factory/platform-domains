@@ -8,11 +8,11 @@ workloads:
   - apiVersion: platform.thecloudgeek.io/v1alpha1
     kind: Workload
     metadata: {name: journal-api}
-    spec: {domain: orders, template: dotnet-webapi, type: http}
+    spec: {domain: orders, template: python-webapi, type: http}
   - apiVersion: platform.thecloudgeek.io/v1alpha1
     kind: Workload
     metadata: {name: summary-reader}
-    spec: {domain: orders, template: dotnet-webapi, type: http}
+    spec: {domain: orders, template: python-webapi, type: http}
 existingResources:
   - name: journal
     kind: cloud-sql-database
