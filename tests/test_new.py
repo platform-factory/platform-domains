@@ -276,7 +276,8 @@ class Parser(unittest.TestCase):
             )
 
         catalog, domains = model.inventory(model.ROOT)
-        domain = sorted(domains)[0]
+        # A domain whose environments no path reaches yet has nowhere to start a service.
+        domain = next(d for d in sorted(domains) if model.path_for(domains[d]["environments"], catalog))
         with tempfile.TemporaryDirectory() as tmp:
             args = ("new", "api", "--domain", domain, "--profile", "http")
             made = pf(*args, "--output", f"{tmp}/api")

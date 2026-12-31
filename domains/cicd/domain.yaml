@@ -1,0 +1,3 @@
+name: cicd
+ownerGroup: cicd-engineering
+environments: [shared-nonprod, shared-prod]
