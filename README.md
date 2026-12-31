@@ -2,13 +2,15 @@
 
 Start with a domain such as [Orders](domains/orders/domain.yaml). The file names the team that owns the domain and the environments where its services may run. [Management](https://github.com/platform-factory/platform-management) reads a pinned copy to set up each environment.
 
-Services are not listed here. Each one has a file in [platform-apps](https://github.com/platform-factory/platform-apps), and a merge there puts it in the clusters. This repository holds the starters that a new service's repository begins with, and `./pf new`, the command that fills one in.
+Use `./pf new` here to create a service repository from a starter. Register the service with a file in [platform-apps](https://github.com/platform-factory/platform-apps). The service repository chooses which image runs in each environment.
 
 In a fork, replace `organization` and the groups in [catalog.yaml](catalog.yaml), the sample domain and the [CODEOWNERS](.github/CODEOWNERS) rules together. The tests use a separate [example registry](examples/registry/), so they still work after Orders is removed.
 
 ## Start a service
 
-You need Python 3.10 or newer, and Git with your name and email set. Run this from the top of this repository. Developers and coding agents use the same command.
+You need Python 3.10 or newer and Git. Run the commands below from the top of this repository.
+
+**[Check your Git name and email](https://github.com/platform-factory/platform-factory/blob/main/docs/TRY-IT.md#start-a-new-service) before running `./pf new`.** It makes a local commit with that identity. The platform requires a public service repository, so the name, email and source will be public if you continue to GitHub. You can use a GitHub no-reply address. An HTTP service starts with a private endpoint.
 
 ```sh
 python3 -m venv .venv
@@ -17,16 +19,16 @@ python3 -m pip install -r requirements.txt
 ./pf new status-api --domain orders --profile http
 ```
 
-It writes a filled-in starter as a local Git repository beside this one, or in the folder you give with `--output`. It uses no network and no credentials. It then prints four steps, with commands ready to paste:
+`./pf new` creates the repository beside this one or in the folder you give with `--output`. It works offline. **For a local trial, stop here.** To register the service, review the first commit and follow the four steps it prints.
 
-1. **Create the repository on GitHub.** This needs an organization owner's login, because members cannot create repositories. That stops someone from taking a service's name. If the name is taken, stop and choose another.
+1. **Publish the repository and its history on GitHub.** This requires an organization owner's login here. If the name is taken, stop and choose another.
 2. **Protect its `main` branch**, with the same login. The rules are in [service-ruleset.json](registry/service-ruleset.json): every change needs a pull request, and the starter's own check, `verify`, must pass. The command stops if the repository already has a ruleset.
 3. **Write the service's file**, on a new branch in a checkout of platform-apps. The command asks GitHub for the repository's numeric ID and puts it in the file, with the first path in [catalog.yaml](catalog.yaml) that stays inside the domain's environments. If none does, `pf new` stops before it writes anything. It stops if the file already exists.
 4. **Open one pull request in platform-apps with that file.** Its check asks GitHub about steps 1 and 2, so it fails until both are done.
 
-Creating a repository gives it nothing. No cluster reads it until the platform-apps file is merged, and nothing runs until the repository names a release. To publish its image, it calls the [shared workflow](https://github.com/platform-factory/platform-workflows#publish-a-service), once platform-access allows it.
+Merging the service file registers it in the approved environments. The starters check changes but do not publish images. To use the [shared publishing workflow](https://github.com/platform-factory/platform-workflows#publish-a-service), add a Dockerfile if needed, `tests/image.sh`, a workflow caller and its three variables. [Publishing access](https://github.com/platform-factory/platform-access#let-a-service-publish-its-image) takes two pull requests and an administrator sync. After publishing, [name the image in the workload's folder](#what-gets-created) to release it.
 
-**The first service in a new domain** also needs platform management to hand that domain to each cluster. Until then its file does nothing, and nothing reports that.
+**For a new domain**, ask an administrator to confirm the handoff to each cluster. Until then its service files have no effect and the checks cannot tell you why. The starters use the development, staging and production path. The shared tools use a separate path that `./pf new` does not generate.
 
 ## Choose a starter
 
