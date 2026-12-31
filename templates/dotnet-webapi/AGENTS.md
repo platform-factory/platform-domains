@@ -1,7 +1,19 @@
-# Working on __WORKLOAD__
+# Work on __WORKLOAD__
 
-Read [README.md](README.md) and [workload.yaml](workload.yaml). Run `bash tests/check.sh` from the repository root. Report any checks that could not run.
+Before you change anything, read [`README.md`](README.md) and [`workload.yaml`](workload.yaml). To check a change, run `bash tests/check.sh` from the repository root. Report any checks that couldn't run.
 
-Each environment's settings are in `k8s/<environment>/<workload>/values.yaml`. A release changes its image line. There is no generated YAML to edit. If the chart lacks a setting, ask for it in [platform-blueprints](https://github.com/platform-factory/platform-blueprints).
+## Settings
 
-Keep one service in this repository. It can have several workloads. Use `__DOMAIN__` as its namespace. Ownership changes go through `platform-domains`. Its workloads and the path its releases take are listed in `platform-apps`. Propose a pull request for release changes, keep credentials out of Git and leave the cluster and cloud accounts untouched.
+- Each environment's settings are in `k8s/ENVIRONMENT/WORKLOAD/values.yaml`, where `ENVIRONMENT` is `dev`, `staging`, or `prod` and `WORKLOAD` is the workload's folder. A release changes the image line in that file.
+- There is no generated YAML to edit.
+- The `platform-apps` repository lists the service's workloads and the path its releases take.
+
+## Rules for changes
+
+- Keep one service in this repository. It can have several workloads.
+- Use `__DOMAIN__` as the service's namespace.
+- If the chart lacks a setting, ask for it in [`platform-blueprints`](https://github.com/platform-factory/platform-blueprints).
+- Make ownership changes through `platform-domains`.
+- For release changes, propose a pull request.
+- Keep credentials out of Git.
+- Leave the cluster and cloud accounts untouched.
