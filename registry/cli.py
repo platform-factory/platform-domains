@@ -114,7 +114,7 @@ def parser():
     source.add_argument(
         "--profile", choices=PROFILES, help="the container starter, for any language"
     )
-    source.add_argument("--template", help="a language starter, e.g. dotnet-webapi")
+    source.add_argument("--template", help="a language starter, e.g. python-webapi")
     create.add_argument(
         "--output", help="the folder to create, by default beside this repository"
     )

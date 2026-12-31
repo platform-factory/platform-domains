@@ -2,7 +2,7 @@
 
 This starter gives `__WORKLOAD__` an independent release path in the `__DOMAIN__` domain. Its profile is `__PROFILE__`. The [`./pf new` command](https://github.com/platform-factory/platform-domains#start-a-service) in `platform-domains` writes a repository from this starter and fills in these names in [`workload.yaml`](workload.yaml) and [`k8s/`](k8s/). Teams supply their source, in any language, and run their tests. The starter has no application runtime, deployment credentials, or image.
 
-The clusters accept a container in any language. The `workload.yaml` file starts with Python 3.13 as an example, so change it to what you use. Nothing in the clusters reads that file. The `./pf validate-build` command in `platform-domains` is an optional check of it. That check knows only .NET 10 for `http` and Python 3.13 for every profile, and refuses anything else.
+The clusters accept a container in any language. The `workload.yaml` file starts with Python 3.13 as an example, so change it to what you use. Nothing in the clusters reads that file. The `./pf validate-build` command in `platform-domains` is an optional check of it. That check knows only Python 3.12 and 3.13, and refuses anything else.
 
 ## Environment folders
 

@@ -9,7 +9,7 @@ from registry import model
 from registry.cli import PROFILES
 from tests import starter
 
-STARTERS = [("dotnet-webapi", None), *(("container", profile) for profile in PROFILES)]
+STARTERS = [("python-webapi", None), *(("container", profile) for profile in PROFILES)]
 
 
 class ModelTests(unittest.TestCase):
@@ -62,14 +62,14 @@ class ModelTests(unittest.TestCase):
             ("orders", "api", "untrusted", "http"),
             ("orders", "api", "container", None),
             ("orders", "api", "container", "pod"),
-            ("orders", "api", "dotnet-webapi", "worker"),
+            ("orders", "api", "python-webapi", "worker"),
         ]:
             with self.subTest(name=name, template=template, profile=profile):
                 with self.assertRaises(ValueError):
                     model.request(self.root, domain, name, template, profile)
 
     def test_names_platform_apps_refuses_are_rejected(self):
-        for template, profile in (("container", "http"), ("dotnet-webapi", None)):
+        for template, profile in (("container", "http"), ("python-webapi", None)):
             for name in ("orders", "default", "a" * 41):
                 with self.subTest(template=template, name=name):
                     with self.assertRaisesRegex(ValueError, "at most 40"):
@@ -100,7 +100,7 @@ class ModelTests(unittest.TestCase):
             {"domain": "payments"},
             {"type": "unknown"},
             {"type": None},
-            {"template": "dotnet-webapi"},
+            {"template": "python-webapi"},
         ):
             modified = dict(doc, spec=doc["spec"] | changes)
             with self.subTest(changes=changes), self.assertRaises(ValueError):

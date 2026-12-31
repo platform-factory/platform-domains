@@ -23,7 +23,7 @@ def tree(folder):
 
 
 def compare():
-    for name in ("container", "dotnet-webapi"):
+    for name in ("container", "python-webapi"):
         expected = tree(ROOT / "templates" / name)
         actual = tree(ROOT.parent / ("template-" + name))
         changed = sorted(

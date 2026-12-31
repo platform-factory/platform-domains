@@ -12,6 +12,6 @@ groups:
 templates:
   container:
     profiles: [http, worker, job, cronjob]
-  dotnet-webapi:
+  python-webapi:
     type: http
 retiredDomains: []

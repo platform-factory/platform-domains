@@ -3,7 +3,7 @@ domain: "__DOMAIN__"
 runtime: "__PROFILE__"
 build:
   # A note for people. The clusters accept any language and never read this file.
-  # ./pf validate-build in platform-domains is an optional check. It knows only .NET 10 and Python 3.13.
+  # ./pf validate-build in platform-domains is an optional check. It knows only Python 3.12 and 3.13.
   language: python
   version: "3.13"
 dependencies: []

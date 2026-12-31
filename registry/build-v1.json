@@ -1,4 +1,3 @@
 {
-  "dotnet": {"10": ["http"]},
-  "python": {"3.13": ["http", "worker", "job", "cronjob"]}
+  "python": {"3.12": ["http", "worker", "job", "cronjob"], "3.13": ["http", "worker", "job", "cronjob"]}
 }
