@@ -13,7 +13,8 @@ Services are listed in `platform-apps`, never here.
 To check a change, run `./pf validate` and `python3 -m unittest discover -s tests`. With Helm
 3.19.4 installed, the tests also render every starter.
 
-A starter's `k8s/ENVIRONMENT/WORKLOAD/values.yaml` file holds the settings. Follow these
+A starter's `k8s/ENVIRONMENT/WORKLOAD/values.yaml` file holds the settings, where
+`ENVIRONMENT` is `dev`, `staging`, or `prod`, and `WORKLOAD` is the workload's folder. Follow these
 rules when you change a starter:
 
 - Don't add Kubernetes YAML to a starter.

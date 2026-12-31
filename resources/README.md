@@ -46,7 +46,8 @@ The following list describes who supplies each input and who reviews changes:
   the records against the local catalog and domain.
 - **Placement.** Platform also supplies the [placement file](examples/placement.yaml).
   Verify that the project number belongs to the derived `PREFIX-dev-platform`
-  project, and that the domain project is `PREFIX-dev-DOMAIN`. The tool checks
+  project, and that the domain project is `PREFIX-dev-DOMAIN`, where `PREFIX` is the
+  management project prefix and `DOMAIN` is the domain's name. The tool checks
   names and formats only. Verify billing, required APIs, parent resources, and
   identities outside this tool. Keep both trusted files outside the workload's
   control.
@@ -71,7 +72,7 @@ planner turns them into:
 
 SQL and Bigtable require pre-existing, ready Config Connector instances named
 `DOMAIN_PROJECT-sql` and `DOMAIN_PROJECT-bigtable` in the `environments`
-namespace. Verify their actual projects before review. The plan creates no instance,
+namespace, where `DOMAIN_PROJECT` is the domain project's ID. Verify their actual projects before review. The plan creates no instance,
 network, or user. The generated resource names depend on project, logical name, and
 kind.
 

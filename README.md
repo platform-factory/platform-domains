@@ -75,7 +75,7 @@ A chart is a template that turns settings into Kubernetes YAML. The `workload` c
 To prepare a candidate, follow these steps. For details, see [Prepare a candidate](templates/container/README.md#prepare-a-candidate) in the container starter's guide.
 
 1. Build an image.
-2. Put the image's path and tag in `k8s/dev/WORKLOAD/values.yaml`. For `job` and `cronjob`, use a digest instead of a tag.
+2. Put the image's path and tag in `k8s/dev/WORKLOAD/values.yaml`, where `WORKLOAD` is the workload's folder. For `job` and `cronjob`, use a digest instead of a tag.
 3. Render the chart.
 4. Open a pull request.
 
