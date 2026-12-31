@@ -24,7 +24,7 @@ It writes a filled-in starter as a local Git repository beside this one, or in t
 3. **Write the service's file**, on a new branch in a checkout of platform-apps. The command asks GitHub for the repository's numeric ID and puts it in the file, with the first path in [catalog.yaml](catalog.yaml) that stays inside the domain's environments. If none does, `pf new` stops before it writes anything. It stops if the file already exists.
 4. **Open one pull request in platform-apps with that file.** Its check asks GitHub about steps 1 and 2, so it fails until both are done.
 
-Creating a repository gives it nothing. No cluster reads it until the platform-apps file is merged, and nothing runs until the repository names a release. Only Hello World can publish images today, so a second service needs its own way to publish.
+Creating a repository gives it nothing. No cluster reads it until the platform-apps file is merged, and nothing runs until the repository names a release. To publish its image, it calls the [shared workflow](https://github.com/platform-factory/platform-workflows#publish-a-service), once platform-access allows it.
 
 **The first service in a new domain** also needs platform management to hand that domain to each cluster. Until then its file does nothing, and nothing reports that.
 
