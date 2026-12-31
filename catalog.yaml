@@ -4,6 +4,8 @@ organization: platform-factory
 environments: [development, staging, production, shared-nonprod, shared-prod]
 # The paths a new service can take, copied from platform-config. A published path never
 # changes, so a copy stays right. pf new picks the first one that the domain may use.
+# shared@1 is left out on purpose. The starters have folders for dev, staging and prod only,
+# so pf new refuses a domain in the shared environments.
 paths:
   reference@1: [development, staging, production]
 groups:
