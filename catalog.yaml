@@ -1,13 +1,15 @@
 # Development example. Authoritative mappings are maintained by Platform.
 # The GitHub organization that holds the service repositories, in lowercase.
 organization: platform-factory
-environments: [development, staging, production]
+environments: [development, staging, production, shared-nonprod, shared-prod]
 # The paths a new service can take, copied from platform-config. A published path never
 # changes, so a copy stays right. pf new picks the first one that the domain may use.
 paths:
   reference@1: [development, staging, production]
 groups:
   orders-engineering: orders-engineering
+  cicd-engineering: cicd-engineering
+  observe-engineering: observe-engineering
 templates:
   container:
     profiles: [http, worker, job, cronjob]
