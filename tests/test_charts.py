@@ -19,10 +19,13 @@ HELM = shutil.which(os.environ.get("HELM", "helm"))
 STARTERS = [("python-webapi", None), *(("container", p) for p in cli.PROFILES)]
 ENVIRONMENTS = ("dev", "staging", "prod")
 REPOSITORY = "us-central1-docker.pkg.dev/example-mgmt/workloads/"
-RELEASES = {
-    "tag": ("a1b2c3d4e5f6-20260101T090000Z", ":"),
-    "digest": ("sha256:" + "a" * 64, "@"),
-}
+TAG = "a1b2c3d4e5f6-20260101T090000Z"
+DIGEST = "sha256:" + "a" * 64
+# What a release writes under the repository, and the image that comes out. A web service or worker names
+# a tag and its digest. A job names the digest alone.
+SERVICE_RELEASE = (f"    tag: {TAG}\n    digest: {DIGEST}\n", f":{TAG}@{DIGEST}")
+JOB_RELEASE = (f"    digest: {DIGEST}\n", f"@{DIGEST}")
+RELEASES = {"http": SERVICE_RELEASE, "worker": SERVICE_RELEASE, "job": JOB_RELEASE, "cronjob": JOB_RELEASE}
 KINDS = {
     "http": ["Deployment", "Service"],
     "worker": ["Deployment"],
@@ -105,10 +108,20 @@ class StarterCharts(unittest.TestCase):
         delivered = (folder / "values.yaml").read_text()
         unset = f"    repository: registry.invalid/{req.name}\n    tag: unpublished\n"
         self.assertEqual(delivered.count(unset), 1)
-        for key, (value, separator) in RELEASES.items():
-            released = f"    repository: {REPOSITORY}{req.name}\n    {key}: {value}\n"
-            (folder / "values.yaml").write_text(delivered.replace(unset, released))
-            self.check_objects(req, self.render(req, folder), REPOSITORY + req.name + separator + value)
+        lines, suffix = RELEASES[req.profile]
+        released = f"    repository: {REPOSITORY}{req.name}\n{lines}"
+        (folder / "values.yaml").write_text(delivered.replace(unset, released))
+        self.check_objects(req, self.render(req, folder), REPOSITORY + req.name + suffix)
+        if req.profile in ("http", "worker"):
+            # The clusters refuse a service's tag without a digest, and the chart says so first.
+            alone = f"    repository: {REPOSITORY}{req.name}\n    tag: {TAG}\n"
+            (folder / "values.yaml").write_text(delivered.replace(unset, alone))
+            refused = subprocess.run(
+                [HELM, "template", req.name, str(folder), "--namespace", req.domain],
+                env=self.env, capture_output=True, text=True, timeout=120,
+            )
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertIn("digest", refused.stderr)
 
     def check_objects(self, req, objects, image):
         self.assertEqual(sorted(obj["kind"] for obj in objects), KINDS[req.profile])

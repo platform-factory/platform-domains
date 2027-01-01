@@ -19,8 +19,9 @@ else
     # Nothing is rendered until the first release.
     if [[ -n "$manifest" ]]; then
       image=$(awk 'NF >= 2 && $(NF-1) == "image:" { print $NF }' <<< "$manifest")
-      if [[ "$image" == registry.invalid/* || ! "$image" =~ ^[^[:space:]]+:[a-f0-9]{12}-[0-9]{8}T[0-9]{6}Z$ ]]; then
-        echo "$target needs a published image with a release tag before activation" >&2
+      # The cluster pulls by the digest and refuses a tag without one.
+      if [[ "$image" == registry.invalid/* || ! "$image" =~ ^[^[:space:]@]+:[a-f0-9]{12}-[0-9]{8}T[0-9]{6}Z@sha256:[a-f0-9]{64}$ ]]; then
+        echo "$target needs a published image with a release tag and its digest before activation" >&2
         exit 1
       fi
     fi

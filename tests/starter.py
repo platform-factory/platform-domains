@@ -9,9 +9,9 @@ CHART = {
     "dependencies": [
         {
             "name": "workload",
-            "version": "1.0.0",
+            "version": "1.3.0",
             "repository": "https://github.com/platform-factory/platform-blueprints"
-            "/releases/download/workload-1.0.0",
+            "/releases/download/workload-1.3.0",
         }
     ],
 }

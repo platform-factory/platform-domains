@@ -4,7 +4,7 @@ Before you change anything, read [`README.md`](README.md) and [`workload.yaml`](
 
 ## Settings
 
-- Each environment's settings are in `k8s/ENVIRONMENT/WORKLOAD/values.yaml`, where `ENVIRONMENT` is `dev`, `staging`, or `prod` and `WORKLOAD` is the workload's folder. A release changes the image line in that file.
+- Each environment's settings are in `k8s/ENVIRONMENT/WORKLOAD/values.yaml`, where `ENVIRONMENT` is `dev`, `staging`, or `prod` and `WORKLOAD` is the workload's folder. A release changes the image's `tag` and `digest` lines in that file, always together.
 - There is no generated YAML to edit.
 - The `platform-apps` repository lists the service's workloads and the path its releases take.
 
