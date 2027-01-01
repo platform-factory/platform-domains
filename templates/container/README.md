@@ -41,8 +41,10 @@ To prepare a candidate for dev, follow these steps:
 3. Publish the image, and keep evidence of the source revision and digest. The cluster accepts one image path only: the `workloadRegistry` value in the [`platform-config` settings for dev](https://github.com/platform-factory/platform-config/blob/main/fleet/dev/values.yaml), followed by `/__WORKLOAD__`. This starter has no publishing step. For an example of one, see [Hello World](https://github.com/platform-factory/hello-world).
 4. In [`k8s/dev/__WORKLOAD__/values.yaml`](k8s/dev/__WORKLOAD__/values.yaml), set `image.repository` to the image path without a tag.
 5. In the same file, name the image in the way that fits the profile:
-   - For `http` and `worker`, set `tag` to a release tag: the first 12 characters of the commit, a hyphen, and the UTC build time, such as `a1b2c3d4e5f6-20260101T090000Z`. The chart refuses other tags.
+   - For `http` and `worker`, set `tag` to a release tag: the first 12 characters of the commit, a hyphen, and the UTC build time, such as `a1b2c3d4e5f6-20260101T090000Z`. Under it, add a `digest` line with `sha256:` and the 64 lowercase hexadecimal characters of that image's digest. Copy both values from the same publish run. The chart refuses other tags, and a tag without a digest.
    - For `job` and `cronjob`, replace the whole `tag` line with `digest: sha256:` and 64 lowercase hexadecimal characters.
+
+   The cluster pulls the image by its digest, so a different image behind the same tag can't start. For `http` and `worker`, the tag tells people which release is running. Nothing checks that the tag and the digest name the same image. The cluster refuses a tag without a digest and, for `http` and `worker`, a digest without a tag.
 6. For `cronjob`, change `schedule`, which starts as a placeholder.
 7. Review the resource requests and limits.
 8. Render the chart and read the whole output:
@@ -54,7 +56,7 @@ To prepare a candidate for dev, follow these steps:
 
 9. Open a pull request. Leave the other environments unreleased until you promote to them.
 
-To promote, open a pull request that puts the same image in the next environment's folder.
+To promote, open a pull request that puts the same image in the next environment's `values.yaml` file. For `http` and `worker`, copy the `tag` and `digest` lines together.
 
 To move to a newer chart, change both version numbers in each environment's `Chart.yaml` file, starting with dev.
 

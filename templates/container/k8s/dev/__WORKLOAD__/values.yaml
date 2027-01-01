@@ -3,9 +3,11 @@ workload:
   name: "__WORKLOAD__"
   type: __PROFILE__
   image:
-    # Change these two first. Nothing runs while the tag is 'unpublished'.
+    # Change these first. Nothing runs while the tag is 'unpublished'.
     # repository: your published image without a tag. Its last part is the service's name.
     # tag: for http and worker, a release tag such as a1b2c3d4e5f6-20260101T090000Z.
+    # digest: for http and worker, a line to add under the tag, with sha256: and the 64 characters of
+    # that image's digest. Copy both from the same publish run. The cluster refuses a tag without a digest.
     # For job and cronjob, replace the whole tag line with digest: sha256:<64 characters>.
     repository: registry.invalid/__WORKLOAD__
     tag: unpublished

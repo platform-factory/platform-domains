@@ -65,7 +65,11 @@ To prepare a release for dev, follow these steps:
 1. Build an image from the [Dockerfile](Dockerfile).
 2. Publish the image. The cluster accepts one image path only: the `workloadRegistry` value in the [`platform-config` settings for dev](https://github.com/platform-factory/platform-config/blob/main/fleet/dev/values.yaml), followed by `/__WORKLOAD__`.
 3. In [`k8s/dev/__WORKLOAD__/values.yaml`](k8s/dev/__WORKLOAD__/values.yaml), set `image.repository` to that path without a tag.
-4. In the same file, replace `unpublished` with the release tag: the first 12 characters of the commit, a hyphen, and the UTC build time, such as `a1b2c3d4e5f6-20260101T090000Z`. The cluster refuses digests and any other tags.
+4. In the same file, name the release with two lines. Copy both values from the same publish run:
+   - `tag`: replace `unpublished` with the release tag. The tag is the first 12 characters of the commit, a hyphen, and the UTC build time, such as `a1b2c3d4e5f6-20260101T090000Z`.
+   - `digest`: add this line under the tag, with the image's digest, which is `sha256:` and 64 lowercase hexadecimal characters.
+
+   The cluster pulls the image by its digest, so a different image behind the same tag can't start. The tag tells people which release is running. Nothing checks that the two lines name the same image. The cluster refuses a tag without a digest, a digest without a tag, and any other tags or names.
 5. Render the chart and review the entire output:
 
    ```bash
@@ -78,7 +82,7 @@ To prepare a release for dev, follow these steps:
 
 The service [follows `main`](https://github.com/platform-factory/platform-config/tree/main/fleet#follow-main), so a merge is the release. The owning team reviews production changes.
 
-To promote, open a pull request that puts the same image in the next environment's folder.
+To promote, open a pull request that copies the `tag` and `digest` lines to the next environment's `values.yaml` file. Always copy the two lines together.
 
 To move to a newer chart, change both version numbers in each environment's `Chart.yaml` file, starting with dev.
 
